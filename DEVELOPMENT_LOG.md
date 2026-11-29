@@ -172,3 +172,10 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
 - Browser journey: checks the friend-group invite and that the other group stays unnamed; the feedback step now
   answers the card about Eleanor specifically (Alex is also asked about Priya).
 - Tests 149 passed, 1 skipped. Browser run 462 checks, 0 problems.
+
+## 2026-11-29 · Live messages
+
+- `getMessagesSince()` in `services/messaging.ts`; `GET /api/conversations/[id]/messages`; `adapters/realtime.ts`;
+  the conversation thread merges live messages with the page's own (D-059). `formatMessageTime()` in `lib/time.ts`.
+- Tests: `tests/realtime.test.ts` (4). Total 153 passed, 1 skipped. Browser run 463 checks, 0 problems — Eleanor sends a
+  message from a second browser and it appears in Alex's open conversation without a reload.

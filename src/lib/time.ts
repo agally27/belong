@@ -7,3 +7,8 @@ export function londonToIso(local: string): string {
   const offset = (londonHour - asUtc.getUTCHours() + 24) % 24; // 0 in winter, 1 in summer
   return new Date(asUtc.getTime() - offset * 3600000).toISOString();
 }
+
+/** How a message's time is shown, e.g. "29 Nov, 15:04" — the same on the server and in the browser. */
+export function formatMessageTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+}

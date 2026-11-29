@@ -1,12 +1,12 @@
 # Project status
 
-_Last updated: 2026-11-29 · conversation-style signals and friend-group bridges added_
+_Last updated: 2026-11-29 · conversation styles, friend-group bridges and live messages added_
 
 ## Summary
 
 All 27 modules in the specification are built and working locally with no external credentials.
-Verified by: 149 automated tests, a real-browser run of the whole member journey plus every page at desktop and
-phone widths (462 checks), a clean lint/typecheck/production build, and the seeded journey on PostgreSQL 16.
+Verified by: 153 automated tests, a real-browser run of the whole member journey plus every page at desktop and
+phone widths (463 checks), a clean lint/typecheck/production build, and the seeded journey on PostgreSQL 16.
 
 **Not done, by design:** production services (database hosting, Claude key, Stripe, email, push, maps, storage,
 domain, deployment). **Nothing has been deployed.**
@@ -23,7 +23,7 @@ domain, deployment). **Nothing has been deployed.**
 | M5 | Agent network and connection signals | ✅ |
 | M6 | Matching engine and Live Connection Intelligence | ✅ |
 | M7 | Discover and introductions | ✅ |
-| M8 | Messaging and BELONG Circles | ✅ (not real-time) |
+| M8 | Messaging and BELONG Circles | ✅ (live updates by polling; no typing indicators) |
 | M9 | Connection Graph and activities | ✅ |
 | M10 | Membership and subscriptions | ✅ with simulated payments |
 | M11 | Administration and analytics | ✅ |
@@ -125,7 +125,7 @@ received one notification per match.)
 1. Email provider → verification, password reset, notification emails.
 2. Connect Supabase and Claude; test the live companion; tune the system prompt.
 3. Stripe adapter and webhook.
-4. Real-time messaging (Supabase Realtime).
+4. ~~Real-time messaging~~ — live updates by polling (D-059); a hosted push service is optional.
 5. Embeddings-backed semantic matching; grow the taxonomy.
 6. Pagination and query batching; background worker for the network.
 7. Accessibility and security audits; CSP; error monitoring.

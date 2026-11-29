@@ -147,20 +147,39 @@ export async function getMessages(userId: string, conversationId: string, limit 
   ).reverse();
   const hasEarlier = rows.length > Math.min(Math.max(1, limit), 2000);
   if (hasEarlier) rows.shift();
+  return { access, hasEarlier, messages: await toMessages(userId, rows) };
+}
+
+type MessageRow = { id: string; sender_id: string | null; content: string; simulated: number; created_at: string };
+
+async function toMessages(userId: string, rows: MessageRow[]): Promise<Message[]> {
   const names = await previewsById(rows.map((r) => r.sender_id).filter(Boolean) as string[]);
-  return {
-    access,
-    hasEarlier,
-    messages: rows.map((r) => ({
-      id: r.id,
-      senderId: r.sender_id,
-      senderName: r.sender_id ? (names.get(r.sender_id)?.name ?? "Former member") : "BELONG",
-      mine: r.sender_id === userId,
-      content: r.content,
-      simulated: Boolean(r.simulated),
-      createdAt: r.created_at,
-    })),
-  };
+  return rows.map((r) => ({
+    id: r.id,
+    senderId: r.sender_id,
+    senderName: r.sender_id ? (names.get(r.sender_id)?.name ?? "Former member") : "BELONG",
+    mine: r.sender_id === userId,
+    content: r.content,
+    simulated: Boolean(r.simulated),
+    createdAt: r.created_at,
+  }));
+}
+
+/**
+ * Messages at or after a moment, for live updates while a conversation is open.
+ * Same access rule as getMessages (checked on every call, so a block or an ended
+ * connection stops updates at once). Inclusive, so nothing written in the same
+ * millisecond is missed; callers drop the ids they already have.
+ */
+export async function getMessagesSince(userId: string, conversationId: string, afterIso: string): Promise<Message[]> {
+  await assertConversationAccess(userId, conversationId);
+  if (Number.isNaN(Date.parse(afterIso))) throw new AppError("Invalid time.");
+  const db = await getDb();
+  const rows = await db.all<MessageRow>(
+    "SELECT id, sender_id, content, simulated, created_at FROM messages WHERE conversation_id = ? AND created_at >= ? ORDER BY created_at LIMIT 200",
+    [conversationId, new Date(afterIso).toISOString()],
+  );
+  return toMessages(userId, rows);
 }
 
 export async function markRead(userId: string, conversationId: string) {

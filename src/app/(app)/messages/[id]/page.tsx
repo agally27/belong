@@ -10,6 +10,8 @@ import { AppError } from "@/lib/services/core";
 import { previewsById } from "@/lib/services/members";
 import { connectionAssistant, getMessages, markRead } from "@/lib/services/messaging";
 import { requireMember } from "@/lib/session";
+import { getRealtimeConfig } from "@/lib/adapters/realtime";
+import { formatMessageTime } from "@/lib/time";
 import { MessageThread } from "./thread";
 
 export const metadata: Metadata = { title: "Conversation" };
@@ -62,13 +64,15 @@ export default async function ConversationPage({ params, searchParams }: { param
           conversationId={id}
           group={access.kind !== "direct"}
           starters={assistant?.starters ?? []}
+          pollMs={getRealtimeConfig().intervalMs}
           messages={messages.map((m) => ({
             id: m.id,
             mine: m.mine,
             senderName: m.senderName,
             content: m.content,
             simulated: m.simulated,
-            time: new Date(m.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }),
+            at: m.createdAt,
+            time: formatMessageTime(m.createdAt),
           }))}
         />
         </div>

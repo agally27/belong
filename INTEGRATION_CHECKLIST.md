@@ -68,6 +68,14 @@ Legend: ✅ ready — just add credentials · 🔧 adapter stub — small implem
 
 - In-app notifications work today. For device push implement `getPushProvider()` in the same file (`PUSH_API_KEY`).
 
+## 6b. Live messages ✅ (works now) / 🔧 hosted push (optional)
+
+- Open conversations already update live: the browser checks for new messages every 3 seconds while the tab is
+  visible (`BELONG_MESSAGE_POLL_SECONDS` to change it). Nothing to configure.
+- Optional upgrade for scale: a hosted push service (Supabase Realtime, Pusher, Ably) in `src/lib/adapters/realtime.ts`.
+  Authorise each subscription on the server per conversation, and with Supabase write Row Level Security policies
+  first (`docs/DATABASE.md`). Add the service's hosts to the CSP in `src/proxy.ts`.
+
 ## 7. Maps 🔧 (optional)
 
 - BELONG deliberately uses named areas, never coordinates. "In my area" compares town names.
@@ -121,5 +129,6 @@ Legend: ✅ ready — just add credentials · 🔧 adapter stub — small implem
 | `BELONG_AUTO_MIGRATE` | No | `false` to migrate manually |
 | `BELONG_PAYMENTS_PROVIDER`, `STRIPE_*` | For payments | After the Stripe adapter is written |
 | `PUSH_API_KEY`, `EMBEDDINGS_API_KEY`, `MAPS_API_KEY`, `STORAGE_BUCKET` | No | Reserved for the adapters above |
+| `BELONG_MESSAGE_POLL_SECONDS` | No | How often open conversations check for new messages (default 3) |
 | `DATABASE_FILE` | No | SQLite path for local development |
 | `BELONG_INSECURE_COOKIES` | Never in production | Allows session cookies over plain HTTP for local production-mode testing |

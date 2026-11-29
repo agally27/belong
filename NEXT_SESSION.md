@@ -47,9 +47,16 @@ If the owner has given no other instruction, work down this list, one commit eac
    explicit statement, and it is applied only on approval.
 6. ~~Bridges between informal friend groups~~ — done 2026-11-29 (D-057).
 
-Every idea discussed with the owner is now built. With no other instruction, good next steps that need no credentials:
-real-time messaging behind an adapter (the demo friend groups are done — D-058); or ask the
-owner which integration (Supabase, Claude key, email, Stripe) to connect first — see `INTEGRATION_CHECKLIST.md`.
+7. ~~Live messages~~ — done 2026-11-29 (D-059), polling behind `adapters/realtime.ts`.
+
+Every idea discussed with the owner is now built. With no other instruction, the next task is:
+
+8. **Sign-in throttling that works across server instances.** It is in-memory today, so on Vercel each instance
+   counts separately. Store attempts in the database (new migration; key = hashed email + coarse IP bucket), keep the
+   current limits, prune old rows in the scheduled run, and cover it in `tests/privacy.test.ts` or a new suite.
+   Then consider two-factor authentication (TOTP) for admins.
+
+Or ask the owner which integration (Supabase, Claude key, email, Stripe) to connect first — see `INTEGRATION_CHECKLIST.md`.
 
 If the owner HAS supplied credentials, do the matching item in `INTEGRATION_CHECKLIST.md` first.
 

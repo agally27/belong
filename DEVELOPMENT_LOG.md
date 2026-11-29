@@ -152,3 +152,14 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
   output schema; proposal card in the chat; `approveStyleProposal` / `dismissStyleProposal` scoped to the member (D-056).
 - Tests: `tests/conversation-style.test.ts` (6). Total 136 passed, 1 skipped. Browser run 460 checks, 0 problems
   (says "I hate small talk", approves, profile shows the style). No schema change, so no PostgreSQL re-run needed.
+
+## 2026-11-29 · Bridges between informal friend groups
+
+- `src/lib/matching/clusters.ts` (`friendClusters`, pure: triangle percolation); `consentedConnections()` in
+  `services/signals.ts`; `proposeFriendBridges()` in `services/gatherings.ts`, run by the agent network after Circle
+  bridges. Circle and friend bridges now share `createBridge()` (D-057).
+- Gatherings page labels these "Two friend groups"; `GatheringView.bridge` gained a `kind`.
+- Tests: `tests/friend-bridges.test.ts` (12). Total 148 passed, 1 skipped. Browser run 460 checks, 0 problems.
+  The demo seed has no friend triangles, so the demo doesn't show one; no schema change, so no PostgreSQL re-run.
+- Note: `pkill -f "next start"` doesn't stop the server process (it runs as `next-server`); use
+  `pkill -f "next-server|next start"`, or the next browser run silently hits the old server.

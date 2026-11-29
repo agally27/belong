@@ -45,11 +45,11 @@ If the owner has given no other instruction, work down this list, one commit eac
 4. ~~Admin view of host removals~~ — done 2026-11-15 (Admin → Circles).
 5. ~~Conversation-style signals~~ — done 2026-11-29 (D-056). Member-chosen; the companion only proposes it from an
    explicit statement, and it is applied only on approval.
-6. **Next: bridges between informal friend clusters** (not just Circles). Find groups of members who are connected to
-   each other (connections graph) and propose a small get-together between two such clusters on a shared topic, using
-   the same rules as Circle bridges in `services/gatherings.ts` (`proposeBridges`): opt-in via `group_suggestions`,
-   invitees hidden until confirmed, mutual connections named only with `mutual_connections` consent from all three,
-   no double-booking. Add tests alongside `tests/matching-ideas.test.ts`.
+6. ~~Bridges between informal friend groups~~ — done 2026-11-29 (D-057).
+
+Every idea discussed with the owner is now built. With no other instruction, good next steps that need no credentials:
+seed one friend group in the demo so friend bridges can be seen; real-time messaging behind an adapter; or ask the
+owner which integration (Supabase, Claude key, email, Stripe) to connect first — see `INTEGRATION_CHECKLIST.md`.
 
 If the owner HAS supplied credentials, do the matching item in `INTEGRATION_CHECKLIST.md` first.
 
@@ -76,8 +76,8 @@ PostgreSQL test, if a local server is available: `npm run test:pg`.
 ## 9. Warnings
 
 - Keep `cacheComponents` off in `next.config.ts` (D-004).
-- Stop any running `next start` before rebuilding, or the old server serves stale chunks and the browser test
-  fails with chunk-load errors.
+- Stop any running server before rebuilding (`pkill -f "next-server|next start"` — the process is called
+  `next-server`), or the old server serves stale chunks or holds port 3100 and the browser test runs against it.
 - `scripts/e2e.mjs` needs a **fresh** database each run (it expects seeded demo data and creates a member).
 - Don't weaken the invariants in `CLAUDE.md`; the privacy tests exist to catch that.
 - Branch is `claude/kind-hamilton-jclph4`. Push there unless the owner says otherwise.

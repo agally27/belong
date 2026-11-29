@@ -128,8 +128,8 @@ describe("bridges between friend groups", () => {
       expect(await proposeBridges()).toBe(1);
       expect(await proposeBridges()).toBe(0); // one open bridge per Circle, and a cooldown per pair
       const g = (await listGatherings(side1[0]))[0];
-      expect(g.bridge).toEqual({ mine: "Walkers", other: "Others" });
-      expect((await listGatherings(side2[0]))[0].bridge).toEqual({ mine: "Others", other: "Walkers" });
+      expect(g.bridge).toEqual({ kind: "circles", mine: "Walkers", other: "Others" });
+      expect((await listGatherings(side2[0]))[0].bridge).toEqual({ kind: "circles", mine: "Others", other: "Walkers" });
       expect(g.invited).toBe(6);
       expect(g.members).toEqual([]);
       expect(g.canBecomeCircle).toBe(false);
@@ -194,7 +194,7 @@ describe("demo world", () => {
       await seedDemo(db);
       const { user } = await login(DEMO_MEMBER_EMAIL, DEMO_PASSWORD);
       const bridges = (await listGatherings(user.id)).filter((g) => g.bridge);
-      expect(bridges.map((b) => b.bridge)).toContainEqual({ mine: "Sunday Walkers", other: "Southville Dog Walkers" });
+      expect(bridges.map((b) => b.bridge)).toContainEqual({ kind: "circles", mine: "Sunday Walkers", other: "Southville Dog Walkers" });
       expect(bridges[0].title).toMatch(/^Joint meet-up/);
       // Nobody is ever invited to two get-togethers at the same time.
       const { runNetwork } = await import("@/lib/services/network");

@@ -3,7 +3,7 @@ import { computeMatch, reasonTexts, type MatchReason } from "../matching/engine"
 import { topicLabel } from "../matching/topics";
 import { audit, flag, forbidden, getWeights, notify } from "./core";
 import { learnedPreferences, likelyYes } from "./feedback";
-import { proposeBridges, proposeGatherings, sweepGatherings } from "./gatherings";
+import { proposeBridges, proposeFriendBridges, proposeGatherings, sweepGatherings } from "./gatherings";
 import { previewsById, type MemberPreview } from "./members";
 import { expireSignals, networkContexts, networkSignals, toMatchSignal } from "./signals";
 
@@ -165,7 +165,7 @@ export async function runNetwork(opts: { forUserId?: string; actorId?: string | 
 
   // Beyond pairs: look for small groups who could get together.
   await sweepGatherings();
-  result.gatheringsProposed = (await proposeGatherings({ quiet: opts.quiet })) + (await proposeBridges({ quiet: opts.quiet }));
+  result.gatheringsProposed = (await proposeGatherings({ quiet: opts.quiet })) + (await proposeBridges({ quiet: opts.quiet })) + (await proposeFriendBridges({ quiet: opts.quiet }));
 
   await audit(opts.actorId ?? null, "network.run", "network", opts.forUserId ?? "all", { ...result });
   return result;

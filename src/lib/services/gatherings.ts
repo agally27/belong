@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { env } from "../config";
 import { getDb, json, now, pair, uid } from "../db";
 import { mockConnectionIdeas } from "../ai/mock";
@@ -7,7 +8,8 @@ import { topicLabel, TOPICS } from "../matching/topics";
 import { AppError, audit, flag, forbidden, notFound, notify } from "./core";
 import { previewsById, type MemberPreview } from "./members";
 import { taxonomyMatcher } from "../matching/semantic";
-import { networkContexts, networkSignals } from "./signals";
+import { friendClusters } from "../matching/clusters";
+import { consentedConnections, networkContexts, networkSignals } from "./signals";
 import { assertVerified } from "./verification";
 
 /**
@@ -38,7 +40,8 @@ type GatheringRow = {
   bridge: string | null;
 };
 
-type Bridge = { a: string; b: string; names: [string, string] };
+/** Stored on a bridge gathering. Friend groups have no names; `names` holds neutral wording instead. */
+type Bridge = { a: string; b: string; names: [string, string]; kind?: "friends" };
 
 const SLOT_HOUR: Record<string, number> = { mornings: 10, afternoons: 14, evenings: 19 };
 
@@ -205,7 +208,7 @@ export async function sweepGatherings(): Promise<void> {
   }
 }
 
-/** Enough yeses? Ordinary gatherings need min_size; bridges need at least two from each Circle. */
+/** Enough yeses? Ordinary gatherings need min_size; bridges need at least two from each side. */
 async function enough(g: GatheringRow): Promise<boolean> {
   const db = await getDb();
   const rows = await db.all<{ side: string | null }>("SELECT side FROM gathering_invites WHERE gathering_id = ? AND status = 'accepted'", [g.id]);
@@ -278,8 +281,8 @@ export interface GatheringView {
   canBecomeCircle: boolean;
   /** Demo only: fictional invitees who haven't answered. */
   demoWaiting: number;
-  /** Set when this is a get-together between two Circles. */
-  bridge: { mine: string; other: string } | null;
+  /** Set when this is a get-together between two Circles, or two informal groups of friends. */
+  bridge: { kind: "circles" | "friends"; mine: string; other: string } | null;
 }
 
 export async function listGatherings(userId: string): Promise<GatheringView[]> {
@@ -330,7 +333,8 @@ export async function listGatherings(userId: string): Promise<GatheringView[]> {
         if (!g.bridge) return null;
         const b = json<Bridge | null>(g.bridge, null);
         if (!b) return null;
-        return g.side === "a" ? { mine: b.names[0], other: b.names[1] } : { mine: b.names[1], other: b.names[0] };
+        if (b.kind === "friends") return { kind: "friends" as const, mine: "You and your friends", other: "another group of friends nearby" };
+        return g.side === "a" ? { kind: "circles" as const, mine: b.names[0], other: b.names[1] } : { kind: "circles" as const, mine: b.names[1], other: b.names[0] };
       })(),
     });
   }
@@ -400,22 +404,108 @@ export async function simulateDemoGathering(actorId: string, gatheringId: string
 
 const BRIDGE_COOLDOWN_DAYS = 60;
 
+/** One side of a possible bridge: a Circle, or an informal group of friends. */
+type BridgeSide = { id: string; name: string; topic: string; members: string[] };
+
+/** Everything the bridge proposer needs, loaded once per run. */
+async function bridgeEnv() {
+  const db = await getDb();
+  const [byUser, contexts] = [await networkSignals(), await networkContexts()];
+  const blocks = new Set((await db.all<{ blocker_id: string; blocked_id: string }>("SELECT blocker_id, blocked_id FROM blocks")).map((b) => pair(b.blocker_id, b.blocked_id).join("|")));
+  const slotsOf = (u: string) => (byUser.get(u) ?? []).filter((s) => s.kind === "availability").map((s) => s.topic.slice(2));
+  const reach = (u: string, v: string) => {
+    const [cu, cv] = [contexts.get(u), contexts.get(v)];
+    if (!cu?.point || !cv?.point) return false;
+    return milesBetween(cu.point, cv.point) <= Math.min(cu.radiusMiles ?? 10, cv.radiusMiles ?? 10);
+  };
+  return { db, byUser, contexts, blocks, slotsOf, reach, booked: await bookedTimes() };
+}
+
+/**
+ * Shared by both kinds of bridge. Invites only people who opted in to group
+ * suggestions, have an area and free time, and are within reach of most of the
+ * other side; never alongside someone they've blocked (or who blocked them);
+ * never double-booked. Needs at least two people free on each side.
+ */
+async function createBridge(
+  world: Awaited<ReturnType<typeof bridgeEnv>>,
+  s1: BridgeSide,
+  s2: BridgeSide,
+  bridge: Bridge,
+  words: { reason: (own: BridgeSide, other: BridgeSide) => string; title: string; body: (own: BridgeSide, other: BridgeSide) => string },
+  quiet: boolean,
+): Promise<string[] | null> {
+  const { db, contexts, blocks, slotsOf, reach, booked } = world;
+  const eligible = (mine: string[], theirs: string[]) =>
+    mine.filter((u) => {
+      const ctx = contexts.get(u);
+      if (!ctx?.groupsOk || !ctx.point || !slotsOf(u).length) return false;
+      return theirs.filter((v) => reach(u, v)).length * 2 >= theirs.length;
+    });
+  let a = eligible(s1.members, s2.members);
+  let b = eligible(s2.members, s1.members);
+  const clash = new Set<string>();
+  for (const u of a) for (const v of b) if (blocks.has(pair(u, v).join("|"))) [u, v].forEach((x) => clash.add(x));
+  a = a.filter((u) => !clash.has(u));
+  b = b.filter((u) => !clash.has(u));
+
+  // The free slot that suits the most people on both sides.
+  const slots = [...new Set([...a, ...b].flatMap(slotsOf))];
+  const scored = slots
+    .map((s) => ({ s, na: a.filter((u) => slotsOf(u).includes(s)).length, nb: b.filter((u) => slotsOf(u).includes(s)).length }))
+    .filter((x) => x.na >= 2 && x.nb >= 2)
+    .sort((x, y) => Math.min(y.na, y.nb) - Math.min(x.na, x.nb) || y.na + y.nb - (x.na + x.nb));
+  if (!scored.length) return null;
+  const slot = scored[0].s;
+  a = a.filter((u) => slotsOf(u).includes(slot));
+  b = b.filter((u) => slotsOf(u).includes(slot));
+  const when = firstFreeDate(slot, [...a, ...b], booked, (free) => free.filter((u) => a.includes(u)).length >= 2 && free.filter((u) => b.includes(u)).length >= 2);
+  if (!when) return null;
+  a = a.filter((u) => when.free.includes(u));
+  b = b.filter((u) => when.free.includes(u));
+
+  const starts = when.starts;
+  const respondBy = new Date(Math.min(Date.now() + 4 * 86400000, starts.getTime() - 86400000));
+  // An idea that suits both groups, worded as a joint get-together.
+  const ideas = mockConnectionIdeas({ theirFirstName: "", sharedTopics: [s1.topic, s2.topic], reasons: [] }).activities;
+  const idea = `Joint meet-up: ${forGroup(ideas[1] ?? ideas[0]).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}`;
+  const id = uid();
+  const ts = now();
+  await db.run(
+    "INSERT INTO gatherings (id, topic, title, area, slot, starts_at, respond_by, min_size, max_size, status, bridge, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 4, ?, 'proposed', ?, ?)",
+    [id, s1.topic, idea, contexts.get(a[0])?.town ?? null, slot, starts.toISOString(), respondBy.toISOString(), Math.min(16, a.length + b.length), JSON.stringify(bridge), ts],
+  );
+  for (const [side, list, own, other] of [
+    ["a", a, s1, s2],
+    ["b", b, s2, s1],
+  ] as const) {
+    for (const u of list) {
+      await db.run("INSERT INTO gathering_invites (gathering_id, user_id, status, reason, side, created_at) VALUES (?, ?, 'invited', ?, ?, ?)", [id, u, words.reason(own, other), side, ts]);
+      if (!quiet) await notify(u, "gathering", words.title, words.body(own, other), "/gatherings");
+    }
+  }
+  for (const u of [...a, ...b]) booked.add(`${u}|${starts.toISOString()}`);
+  await audit(null, bridge.kind === "friends" ? "gathering.friends_bridge_proposed" : "gathering.bridge_proposed", "gathering", id, { invited: a.length + b.length });
+  return [...a, ...b];
+}
+
 /**
  * Bridges between friend groups. When two Circles with no members in common are
  * nearby and share (or neighbour) an interest, propose one joint get-together.
  * Same rules as any gathering — individual opt-in, names hidden until it's
  * confirmed — and it goes ahead only if at least two people from EACH Circle say yes.
+ * Informal friend groups get the same offer: see proposeFriendBridges.
  */
 export async function proposeBridges(opts: { quiet?: boolean } = {}): Promise<number> {
   if (!(await flag("gatherings"))) return 0;
-  const db = await getDb();
-  const [byUser, contexts] = [await networkSignals(), await networkContexts()];
+  const world = await bridgeEnv();
+  const { db } = world;
   const circles = await db.all<{ id: string; name: string; topic: string }>("SELECT id, name, topic FROM circles WHERE status = 'open'");
-  const membersOf = new Map<string, string[]>();
+  const ready: BridgeSide[] = [];
   for (const c of circles) {
-    membersOf.set(c.id, (await db.all<{ user_id: string }>("SELECT user_id FROM circle_members WHERE circle_id = ?", [c.id])).map((r) => r.user_id));
+    const members = (await db.all<{ user_id: string }>("SELECT user_id FROM circle_members WHERE circle_id = ?", [c.id])).map((r) => r.user_id);
+    if (members.length >= 3) ready.push({ ...c, members });
   }
-  const ready = circles.filter((c) => (membersOf.get(c.id)?.length ?? 0) >= 3);
 
   const recent = await db.all<{ bridge: string; status: string; created_at: string }>("SELECT bridge, status, created_at FROM gatherings WHERE bridge IS NOT NULL");
   const busy = new Set<string>();
@@ -423,18 +513,10 @@ export async function proposeBridges(opts: { quiet?: boolean } = {}): Promise<nu
   const cutoff = new Date(Date.now() - BRIDGE_COOLDOWN_DAYS * 86400000).toISOString();
   for (const r of recent) {
     const b = json<Bridge | null>(r.bridge, null);
-    if (!b) continue;
+    if (!b || b.kind === "friends") continue;
     if (["proposed", "confirmed"].includes(r.status)) [b.a, b.b].forEach((x) => busy.add(x));
     if (r.created_at > cutoff) cooled.add(pair(b.a, b.b).join("|"));
   }
-  const blocks = new Set((await db.all<{ blocker_id: string; blocked_id: string }>("SELECT blocker_id, blocked_id FROM blocks")).map((b) => pair(b.blocker_id, b.blocked_id).join("|")));
-  const slotsOf = (u: string) => (byUser.get(u) ?? []).filter((s) => s.kind === "availability").map((s) => s.topic.slice(2));
-  const booked = await bookedTimes();
-  const reach = (u: string, v: string) => {
-    const [cu, cv] = [contexts.get(u), contexts.get(v)];
-    if (!cu?.point || !cv?.point) return false;
-    return milesBetween(cu.point, cv.point) <= Math.min(cu.radiusMiles ?? 10, cv.radiusMiles ?? 10);
-  };
 
   let created = 0;
   for (let i = 0; i < ready.length; i++) {
@@ -442,72 +524,125 @@ export async function proposeBridges(opts: { quiet?: boolean } = {}): Promise<nu
       const [c1, c2] = [ready[i], ready[j]];
       if (busy.has(c1.id) || busy.has(c2.id) || cooled.has(pair(c1.id, c2.id).join("|"))) continue;
       if (taxonomyMatcher.similarity(c1.topic, c2.topic) < 0.5) continue;
-      const [m1, m2] = [membersOf.get(c1.id)!, membersOf.get(c2.id)!];
-      if (m1.some((u) => m2.includes(u))) continue; // already connected through a shared member
-
-      // Who could come: opted in, has an area and free time, and within reach of most of the other group.
-      const eligible = (mine: string[], theirs: string[]) =>
-        mine.filter((u) => {
-          const ctx = contexts.get(u);
-          if (!ctx?.groupsOk || !ctx.point || !slotsOf(u).length) return false;
-          return theirs.filter((v) => reach(u, v)).length * 2 >= theirs.length;
-        });
-      let a = eligible(m1, m2);
-      let b = eligible(m2, m1);
-      // Nobody is invited alongside someone they've blocked, or who has blocked them.
-      const clash = new Set<string>();
-      for (const u of a) for (const v of b) if (blocks.has(pair(u, v).join("|"))) [u, v].forEach((x) => clash.add(x));
-      a = a.filter((u) => !clash.has(u));
-      b = b.filter((u) => !clash.has(u));
-
-      // The free slot that suits the most people on both sides.
-      const slots = [...new Set([...a, ...b].flatMap(slotsOf))];
-      const scored = slots
-        .map((s) => ({ s, na: a.filter((u) => slotsOf(u).includes(s)).length, nb: b.filter((u) => slotsOf(u).includes(s)).length }))
-        .filter((x) => x.na >= 2 && x.nb >= 2)
-        .sort((x, y) => Math.min(y.na, y.nb) - Math.min(x.na, x.nb) || y.na + y.nb - (x.na + x.nb));
-      if (!scored.length) continue;
-      const slot = scored[0].s;
-      a = a.filter((u) => slotsOf(u).includes(slot));
-      b = b.filter((u) => slotsOf(u).includes(slot));
-      const when = firstFreeDate(slot, [...a, ...b], booked, (free) => free.filter((u) => a.includes(u)).length >= 2 && free.filter((u) => b.includes(u)).length >= 2);
-      if (!when) continue;
-      a = a.filter((u) => when.free.includes(u));
-      b = b.filter((u) => when.free.includes(u));
-
-      const starts = when.starts;
-      const respondBy = new Date(Math.min(Date.now() + 4 * 86400000, starts.getTime() - 86400000));
-      // An idea that suits both groups, worded as a joint get-together.
-      const ideas = mockConnectionIdeas({ theirFirstName: "", sharedTopics: [c1.topic, c2.topic], reasons: [] }).activities;
-      const idea = `Joint meet-up: ${forGroup(ideas[1] ?? ideas[0]).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}`;
-      const id = uid();
-      const ts = now();
-      const bridge: Bridge = { a: c1.id, b: c2.id, names: [c1.name, c2.name] };
-      await db.run(
-        "INSERT INTO gatherings (id, topic, title, area, slot, starts_at, respond_by, min_size, max_size, status, bridge, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 4, ?, 'proposed', ?, ?)",
-        [id, c1.topic, idea, contexts.get(a[0])?.town ?? null, slot, starts.toISOString(), respondBy.toISOString(), Math.min(16, a.length + b.length), JSON.stringify(bridge), ts],
+      if (c1.members.some((u) => c2.members.includes(u))) continue; // already connected through a shared member
+      const made = await createBridge(
+        world,
+        c1,
+        c2,
+        { a: c1.id, b: c2.id, names: [c1.name, c2.name] },
+        {
+          reason: (own, other) =>
+            own.topic === other.topic
+              ? `Your Circle ${own.name} and ${other.name} both love ${topicLabel(own.topic)}`
+              : `Your Circle ${own.name} (${topicLabel(own.topic)}) and ${other.name} (${topicLabel(other.topic)}) have neighbouring interests`,
+          title: "Two Circles, one get-together",
+          body: (own, other) => `${own.name} and ${other.name}, a nearby Circle with a lot in common, could meet up. Interested?`,
+        },
+        Boolean(opts.quiet),
       );
-      for (const [side, list, own, other] of [
-        ["a", a, c1, c2],
-        ["b", b, c2, c1],
-      ] as const) {
-        const reason =
-          own.topic === other.topic
-            ? `Your Circle ${own.name} and ${other.name} both love ${topicLabel(own.topic)}`
-            : `Your Circle ${own.name} (${topicLabel(own.topic)}) and ${other.name} (${topicLabel(other.topic)}) have neighbouring interests`;
-        for (const u of list) {
-          await db.run("INSERT INTO gathering_invites (gathering_id, user_id, status, reason, side, created_at) VALUES (?, ?, 'invited', ?, ?, ?)", [id, u, reason, side, ts]);
-          if (!opts.quiet) {
-            await notify(u, "gathering", "Two Circles, one get-together", `${own.name} and ${other.name}, a nearby Circle with a lot in common, could meet up. Interested?`, "/gatherings");
-          }
-        }
-      }
+      if (!made) continue;
       busy.add(c1.id);
       busy.add(c2.id);
-      for (const u of [...a, ...b]) booked.add(`${u}|${starts.toISOString()}`);
-      await audit(null, "gathering.bridge_proposed", "gathering", id, { invited: a.length + b.length });
       created++;
     }
   }
   return created;
+}
+
+/** A friend group's interests held by at least two of its members, most shared first. */
+function groupTopics(members: string[], byUser: Map<string, { kind: string; topic: string }[]>): Map<string, string[]> {
+  const holders = new Map<string, string[]>();
+  for (const u of members) {
+    for (const t of new Set((byUser.get(u) ?? []).filter((s) => s.kind === "interest").map((s) => s.topic))) {
+      if (!holders.has(t)) holders.set(t, []);
+      holders.get(t)!.push(u);
+    }
+  }
+  return new Map([...holders].filter(([, us]) => us.length >= 2).sort((x, y) => y[1].length - x[1].length));
+}
+
+/**
+ * Bridges between informal friend groups — people who know each other through
+ * BELONG but have never formed a Circle. A group is found from mutual
+ * connections only (see friendClusters), and a connection counts only when BOTH
+ * people allow their connections to be used (mutual_connections). Two groups
+ * qualify when they share no members and no connections, and at least two people
+ * in each enjoy the same (or a neighbouring) interest; only those people are invited.
+ * Groups have no names: invitations say "you and some of your connections" and
+ * "another group of friends nearby", and nobody is named until it's confirmed.
+ */
+export async function proposeFriendBridges(opts: { quiet?: boolean } = {}): Promise<number> {
+  if (!(await flag("gatherings"))) return 0;
+  const world = await bridgeEnv();
+  const { db, byUser } = world;
+  const edges = await consentedConnections();
+  const linked = new Set(edges.map(([a, b]) => pair(a, b).join("|")));
+  const groups = friendClusters(edges).map((members) => ({ id: groupId(members), members }));
+
+  // Someone already invited to an open friend bridge isn't invited to another.
+  // Two groups that were offered a bridge recently (two or more of the same people on each side) aren't offered again.
+  const recent = await db.all<{ id: string; status: string; created_at: string; user_id: string; side: string }>(
+    "SELECT g.id, g.status, g.created_at, i.user_id, i.side FROM gatherings g JOIN gathering_invites i ON i.gathering_id = g.id WHERE g.bridge LIKE '%\"kind\":\"friends\"%'",
+  );
+  const cutoff = new Date(Date.now() - BRIDGE_COOLDOWN_DAYS * 86400000).toISOString();
+  const busy = new Set(recent.filter((r) => ["proposed", "confirmed"].includes(r.status)).map((r) => r.user_id));
+  const past = new Map<string, { a: Set<string>; b: Set<string> }>();
+  for (const r of recent.filter((x) => x.created_at > cutoff)) {
+    if (!past.has(r.id)) past.set(r.id, { a: new Set(), b: new Set() });
+    past.get(r.id)![r.side === "a" ? "a" : "b"].add(r.user_id);
+  }
+  const overlap = (xs: string[], set: Set<string>) => xs.filter((x) => set.has(x)).length >= 2;
+  const cooled = (g1: string[], g2: string[]) =>
+    [...past.values()].some((p) => (overlap(g1, p.a) && overlap(g2, p.b)) || (overlap(g1, p.b) && overlap(g2, p.a)));
+
+  let created = 0;
+  for (let i = 0; i < groups.length; i++) {
+    for (let j = i + 1; j < groups.length; j++) {
+      const [g1, g2] = [groups[i], groups[j]];
+      if (g1.members.some((u) => g2.members.includes(u))) continue;
+      if (g1.members.some((u) => g2.members.some((v) => linked.has(pair(u, v).join("|"))))) continue; // they already know each other
+      const free1 = g1.members.filter((u) => !busy.has(u));
+      const free2 = g2.members.filter((u) => !busy.has(u));
+      if (free1.length < 2 || free2.length < 2 || cooled(g1.members, g2.members)) continue;
+
+      // The best pair of interests: the same topic, or neighbouring ones, held by two or more on each side.
+      const [t1, t2] = [groupTopics(free1, byUser), groupTopics(free2, byUser)];
+      let best: { a: string; b: string; score: number } | null = null;
+      for (const [a, ha] of t1) {
+        for (const [b, hb] of t2) {
+          const sim = taxonomyMatcher.similarity(a, b);
+          if (sim < 0.5) continue;
+          const score = sim * 10 + Math.min(ha.length, hb.length);
+          if (!best || score > best.score) best = { a, b, score };
+        }
+      }
+      if (!best) continue;
+      const s1: BridgeSide = { id: g1.id, name: "You and your friends", topic: best.a, members: t1.get(best.a)! };
+      const s2: BridgeSide = { id: g2.id, name: "another group of friends nearby", topic: best.b, members: t2.get(best.b)! };
+      const made = await createBridge(
+        world,
+        s1,
+        s2,
+        { a: g1.id, b: g2.id, names: [s1.name, s2.name], kind: "friends" },
+        {
+          reason: (own, other) =>
+            own.topic === other.topic
+              ? `You, some of your connections and another group of friends nearby all enjoy ${topicLabel(own.topic)}`
+              : `You and some of your connections enjoy ${topicLabel(own.topic)}, and another group of friends nearby enjoys ${topicLabel(other.topic)}`,
+          title: "Your friends, meet more friends",
+          body: () => "Some of your connections and another group of friends nearby have a lot in common. Fancy one joint get-together?",
+        },
+        Boolean(opts.quiet),
+      );
+      if (!made) continue;
+      made.forEach((u) => busy.add(u));
+      created++;
+    }
+  }
+  return created;
+}
+
+/** A short, stable label for a friend group that doesn't spell out who is in it. */
+function groupId(members: string[]) {
+  return "f_" + createHash("sha256").update(members.join(",")).digest("hex").slice(0, 16);
 }

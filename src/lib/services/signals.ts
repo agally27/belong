@@ -283,3 +283,15 @@ export async function networkContexts(): Promise<Map<string, NetworkMember>> {
   }
   return out;
 }
+
+/**
+ * Mutual connections the network may use to recognise friend groups: only
+ * active connections where BOTH people allow their connections to be used
+ * (mutual_connections) and both still take part in matching.
+ */
+export async function consentedConnections(): Promise<[string, string][]> {
+  const db = await getDb();
+  const contexts = await networkContexts();
+  const rows = await db.all<{ user_a: string; user_b: string }>("SELECT user_a, user_b FROM connections WHERE status = 'active'");
+  return rows.filter((r) => contexts.get(r.user_a)?.mutualsOk && contexts.get(r.user_b)?.mutualsOk).map((r) => [r.user_a, r.user_b]);
+}

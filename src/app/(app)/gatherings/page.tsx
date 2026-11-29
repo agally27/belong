@@ -42,7 +42,15 @@ function GatheringCard({ g, demo }: { g: GatheringView; demo: boolean }) {
       </p>
       {g.bridge && (
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm font-medium text-sage-700">
-          <Badge tone="sage">Two Circles</Badge> {g.bridge.mine} meets {g.bridge.other}
+          {g.bridge.kind === "friends" ? (
+            <>
+              <Badge tone="sage">Two friend groups</Badge> {g.bridge.mine} meet {g.bridge.other}
+            </>
+          ) : (
+            <>
+              <Badge tone="sage">Two Circles</Badge> {g.bridge.mine} meets {g.bridge.other}
+            </>
+          )}
         </p>
       )}
       <p className="mt-3 rounded-xl bg-ivory px-4 py-3 text-sm text-ink-700">
@@ -54,7 +62,7 @@ function GatheringCard({ g, demo }: { g: GatheringView; demo: boolean }) {
       {g.status === "proposed" && (
         <>
           <p className="mt-3 text-xs text-ink-500">
-            {g.bridge ? "Goes ahead once at least two people from each Circle say yes" : need > 0 ? `Goes ahead once ${need} more ${need === 1 ? "person says" : "people say"} yes` : "Enough people have said yes"} · answer by {formatDateTime(g.respondBy)} · you&apos;ll see who&apos;s coming once it&apos;s confirmed and you&apos;ve said yes.
+            {g.bridge ? `Goes ahead once at least two people from each ${g.bridge.kind === "friends" ? "group" : "Circle"} say yes` : need > 0 ? `Goes ahead once ${need} more ${need === 1 ? "person says" : "people say"} yes` : "Enough people have said yes"} · answer by {formatDateTime(g.respondBy)} · you&apos;ll see who&apos;s coming once it&apos;s confirmed and you&apos;ve said yes.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {g.myStatus === "invited" ? (

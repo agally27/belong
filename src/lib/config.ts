@@ -254,6 +254,11 @@ export const PERSONALITY = {
     options: { planned: "made in advance", steady: "regular and steady", spontaneous: "spontaneous" },
     signal: { planned: "plan-ahead", steady: "steady-rhythm", spontaneous: "spontaneous" },
   },
+  conversation: {
+    label: "In conversation I enjoy…",
+    options: { deep: "deep, meaningful talks", mixed: "a bit of both", light: "light, easy chat" },
+    signal: { deep: "deep-talks", mixed: "mixed-conversation", light: "light-chat" },
+  },
 } as const;
 
 export const AVAILABILITY_SLOTS = {

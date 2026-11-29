@@ -15,7 +15,11 @@ export interface CompanionContext {
   waitingSuggestions: number;
   waitingIntroductions: number;
   canProposeMemories: boolean;
+  /** True when the member hasn't chosen a conversation style yet, so the companion may suggest one for approval. */
+  canProposeStyle: boolean;
 }
+
+export type ConversationStyle = "deep" | "mixed" | "light";
 
 export interface ProposedMemory {
   category: MemoryCategory;
@@ -32,6 +36,8 @@ export interface CompanionReply {
   text: string;
   memories: ProposedMemory[];
   intention: ProposedIntention | null;
+  /** A conversation style the member described in their own words — a proposal they approve, never applied automatically. */
+  conversationStyle?: ConversationStyle | null;
   suggestions: string[];
 }
 

@@ -142,6 +142,9 @@ export const SLOT_LABEL: Record<string, string> = {
   weekend_evenings: "weekend evenings",
 };
 const ENERGY = ["quiet-evening", "easy-going", "high-energy"];
+/** Conversation style, an ordered scale like energy: deep ↔ light. */
+export const TALK = ["deep-talks", "mixed-conversation", "light-chat"];
+const SCALES = [...ENERGY, ...TALK];
 const NO_CONTEXT: MatchContextResult = { miles: null, remote: false, style: 0, sharedSlots: [], mutuals: 0, multiplier: 1 };
 const LIVE: SignalKind[] = ["intention", "moment"];
 
@@ -385,15 +388,21 @@ export function computeMatch(
   const sb = styleOf(B);
   let style = 0;
   if (sa.length && sb.length) {
-    const sharedStyles = sa.filter((x) => sb.includes(x) && !ENERGY.includes(x));
+    const sharedStyles = sa.filter((x) => sb.includes(x) && !SCALES.includes(x));
     style += 0.4 * sharedStyles.length;
     const ea = ENERGY.indexOf(sa.find((x) => ENERGY.includes(x)) ?? "");
     const eb = ENERGY.indexOf(sb.find((x) => ENERGY.includes(x)) ?? "");
     if (ea >= 0 && eb >= 0) style += ea === eb ? 0.2 : Math.abs(ea - eb) === 1 ? 0.1 : -0.4;
+    // Conversation style: someone who loves deep talks and someone who prefers light chat can find one-to-one hard going.
+    const ta = TALK.indexOf(sa.find((x) => TALK.includes(x)) ?? "");
+    const tb = TALK.indexOf(sb.find((x) => TALK.includes(x)) ?? "");
+    if (ta >= 0 && tb >= 0) style += ta === tb ? (ta === 1 ? 0.1 : 0.3) : Math.abs(ta - tb) === 1 ? 0.05 : -0.35;
     if (sa.includes("one-to-one") !== sb.includes("one-to-one") && (sa.includes("big-gathering") || sb.includes("big-gathering"))) style -= 0.3;
     style = Math.max(-1, Math.min(1, style));
     multiplier *= Math.max(0.2, 1 + 0.12 * k.style * style);
-    if (sharedStyles.length) ctx(`You're both ${sharedStyles[0]} people`);
+    if (ta === tb && ta === 0) ctx("You both enjoy deep, meaningful conversation");
+    else if (ta === tb && ta === 2) ctx("You both like easy, light-hearted chat");
+    else if (sharedStyles.length) ctx(`You're both ${sharedStyles[0]} people`);
   }
 
   // Timing: overlapping free time makes meeting realistic.

@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import type { ActionState } from "@/components/forms";
-import { CONSENTS, type ConsentKey } from "@/lib/config";
+import { CONSENTS, PERSONALITY, type ConsentKey, type PersonalityKey } from "@/lib/config";
 import { clearSessionCookie, requireAdmin, requireUser, sessionToken, setSessionCookie } from "@/lib/session";
 import * as account from "@/lib/services/account";
 import * as admin from "@/lib/services/admin";
@@ -161,11 +161,7 @@ function profileInput(f: FormData) {
       .map((v) => v.trim())
       .filter(Boolean)
       .slice(0, 8),
-    personality: {
-      group: str(f, "group") || undefined,
-      energy: str(f, "energy") || undefined,
-      pace: str(f, "pace") || undefined,
-    },
+    personality: Object.fromEntries((Object.keys(PERSONALITY) as PersonalityKey[]).map((k) => [k, str(f, k) || undefined])),
     lookingFor: list(f, "lookingFor"),
     postcode: str(f, "postcode"),
     radiusMiles: Number(f.get("radiusMiles") ?? 10),
@@ -300,6 +296,20 @@ export async function approveIntentionAction(_: ActionState, f: FormData): Promi
     await memory.approveIntention(user.id, str(f, "id"), bool(f, "share"), Number(f.get("days") ?? 7));
     await refreshNetwork(user.id);
   });
+}
+
+export async function approveStyleAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  return run(async () => {
+    await companion.approveStyleProposal(user.id, str(f, "id"));
+    await refreshNetwork(user.id);
+    return "Added to your profile.";
+  });
+}
+
+export async function dismissStyleAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  return run(() => companion.dismissStyleProposal(user.id, str(f, "id")));
 }
 
 export async function dismissIntentionAction(_: ActionState, f: FormData): Promise<ActionState> {

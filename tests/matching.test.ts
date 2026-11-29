@@ -124,7 +124,7 @@ describe("simulated companion: negation", () => {
 
   it("never proposes memories or intentions for things the member dislikes", async () => {
     const { mockCompanionReply } = await import("@/lib/ai/mock");
-    const base = { companionName: "Sol", tone: "warm", proactivity: "balanced", memberName: "Ann", interests: [], memories: [], intentions: [], history: [], waitingSuggestions: 0, waitingIntroductions: 0, canProposeMemories: true };
+    const base = { companionName: "Sol", tone: "warm", proactivity: "balanced", memberName: "Ann", interests: [], memories: [], intentions: [], history: [], waitingSuggestions: 0, waitingIntroductions: 0, canProposeMemories: true, canProposeStyle: false };
     const r1 = mockCompanionReply({ ...base, message: "I don't like hiking at all" });
     expect(r1.memories).toEqual([]);
     expect(r1.intention).toBeNull();

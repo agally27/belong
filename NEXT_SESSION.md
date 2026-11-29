@@ -1,6 +1,6 @@
 # NEXT SESSION — handover
 
-_Last updated: 2026-11-15, end of session 2._
+_Last updated: 2026-11-29._
 
 ## 1. Current project state
 
@@ -43,8 +43,13 @@ If the owner has given no other instruction, work down this list, one commit eac
 2. ~~Notification emails~~ — done 2026-11-21 (D-053–D-055).
 3. ~~Vercel readiness~~ — done 2026-11-18 (D-050–D-052). A Dockerfile is only needed if the owner leaves Vercel.
 4. ~~Admin view of host removals~~ — done 2026-11-15 (Admin → Circles).
-5. Ideas still open with the owner: conversation-style signals (needs the live AI), bridges between informal friend
-   clusters (not just Circles).
+5. ~~Conversation-style signals~~ — done 2026-11-29 (D-056). Member-chosen; the companion only proposes it from an
+   explicit statement, and it is applied only on approval.
+6. **Next: bridges between informal friend clusters** (not just Circles). Find groups of members who are connected to
+   each other (connections graph) and propose a small get-together between two such clusters on a shared topic, using
+   the same rules as Circle bridges in `services/gatherings.ts` (`proposeBridges`): opt-in via `group_suggestions`,
+   invitees hidden until confirmed, mutual connections named only with `mutual_connections` consent from all three,
+   no double-booking. Add tests alongside `tests/matching-ideas.test.ts`.
 
 If the owner HAS supplied credentials, do the matching item in `INTEGRATION_CHECKLIST.md` first.
 

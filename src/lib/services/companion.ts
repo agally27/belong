@@ -4,6 +4,11 @@ import { topicLabel } from "../matching/topics";
 import { AppError, hasConsent, track } from "./core";
 import { createIntention, createMemory, listIntentions, listMemories, type Intention, type Memory } from "./memory";
 import { getCompanion, getProfile } from "./profile";
+import { syncSignals } from "./signals";
+import type { Personality } from "../config";
+import type { ConversationStyle } from "../ai/types";
+
+const STYLES: ConversationStyle[] = ["deep", "mixed", "light"];
 
 export interface CompanionMessage {
   id: string;
@@ -15,9 +20,11 @@ export interface CompanionMessage {
   /** Proposals attached to this message that still await the member's decision. */
   memories: Memory[];
   intention: Intention | null;
+  /** A proposed conversation style, shown only while the member hasn't chosen one. */
+  conversationStyle: ConversationStyle | null;
 }
 
-type Meta = { memoryIds?: string[]; intentionId?: string | null; suggestions?: string[]; simulated?: boolean };
+type Meta = { memoryIds?: string[]; intentionId?: string | null; suggestions?: string[]; simulated?: boolean; conversationStyle?: ConversationStyle | null };
 
 /** A member's private conversation with their companion. Scoped strictly to that member. */
 export async function getThread(userId: string, limit = 80): Promise<CompanionMessage[]> {
@@ -30,6 +37,7 @@ export async function getThread(userId: string, limit = 80): Promise<CompanionMe
   ).reverse();
   const proposedMemories = new Map((await listMemories(userId, "proposed")).map((m) => [m.id, m]));
   const proposedIntentions = new Map((await listIntentions(userId)).filter((i) => i.status === "proposed").map((i) => [i.id, i]));
+  const styleChosen = Boolean((await getProfile(userId))?.personality.conversation);
   return rows.map((r) => {
     const meta = json<Meta>(r.meta, {});
     return {
@@ -41,6 +49,7 @@ export async function getThread(userId: string, limit = 80): Promise<CompanionMe
       suggestions: meta.suggestions ?? [],
       memories: (meta.memoryIds ?? []).map((id) => proposedMemories.get(id)).filter(Boolean) as Memory[],
       intention: meta.intentionId ? (proposedIntentions.get(meta.intentionId) ?? null) : null,
+      conversationStyle: styleChosen ? null : (meta.conversationStyle ?? null),
     };
   });
 }
@@ -106,6 +115,7 @@ export async function sendToCompanion(userId: string, textRaw: string): Promise<
     waitingSuggestions: Number(suggestions?.n ?? 0),
     waitingIntroductions: Number(intros?.n ?? 0),
     canProposeMemories: canPropose,
+    canProposeStyle: !profile?.personality.conversation,
   });
 
   // Proposals are stored as "proposed" — inert until the member approves them.
@@ -132,7 +142,7 @@ export async function sendToCompanion(userId: string, textRaw: string): Promise<
       /* skip */
     }
   }
-  await save(userId, "companion", reply.text, { memoryIds, intentionId, suggestions: reply.suggestions, simulated: ai.simulated }, new Date(Date.parse(ts) + 5).toISOString());
+  await save(userId, "companion", reply.text, { memoryIds, intentionId, conversationStyle: STYLES.includes(reply.conversationStyle as ConversationStyle) ? reply.conversationStyle : null, suggestions: reply.suggestions, simulated: ai.simulated }, new Date(Date.parse(ts) + 5).toISOString());
   await track(null, "companion_message");
 }
 
@@ -144,6 +154,33 @@ export async function dismissProposedMemory(userId: string, memoryId: string) {
 export async function dismissProposedIntention(userId: string, intentionId: string) {
   const db = await getDb();
   await db.run("DELETE FROM intentions WHERE id = ? AND user_id = ? AND status = 'proposed'", [intentionId, userId]);
+}
+
+async function takeStyleProposal(userId: string, messageId: string): Promise<ConversationStyle | null> {
+  const db = await getDb();
+  // Scoped by user_id: a member can only ever act on their own conversation.
+  const row = await db.get<{ meta: string }>("SELECT meta FROM companion_messages WHERE id = ? AND user_id = ? AND role = 'companion'", [messageId, userId]);
+  if (!row) throw new AppError("That suggestion is no longer available.");
+  const meta = json<Meta>(row.meta, {});
+  const style = meta.conversationStyle ?? null;
+  delete meta.conversationStyle;
+  await db.run("UPDATE companion_messages SET meta = ? WHERE id = ? AND user_id = ?", [JSON.stringify(meta), messageId, userId]);
+  return style;
+}
+
+/** The member accepts a conversation style the companion suggested. It goes on their profile like any other answer. */
+export async function approveStyleProposal(userId: string, messageId: string) {
+  const style = await takeStyleProposal(userId, messageId);
+  if (!style) throw new AppError("That suggestion is no longer available.");
+  const db = await getDb();
+  const row = await db.get<{ personality: string }>("SELECT personality FROM profiles WHERE user_id = ?", [userId]);
+  const personality = { ...json<Personality>(row?.personality, {}), conversation: style };
+  await db.run("UPDATE profiles SET personality = ?, updated_at = ? WHERE user_id = ?", [JSON.stringify(personality), now(), userId]);
+  await syncSignals(userId);
+}
+
+export async function dismissStyleProposal(userId: string, messageId: string) {
+  await takeStyleProposal(userId, messageId);
 }
 
 export async function clearThread(userId: string) {

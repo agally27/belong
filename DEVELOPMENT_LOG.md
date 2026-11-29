@@ -141,3 +141,14 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
 - Admin overview shows the email status; data export includes email preferences and sent-email history.
 - Tests: `tests/email.test.ts` (7); PostgreSQL test covers queue/claim/send/unsubscribe. Total 130 passed, 1 skipped.
   Browser run 458 checks, 0 problems (opt in, receive "You're connected" in the outbox, unsubscribe from the link).
+
+## 2026-11-29 · Conversation-style signals
+
+- New `conversation` social-style question (profile and onboarding pick it up from `PERSONALITY`); demo members have
+  styles except Alex, so the companion's suggestion can be tried in the demo.
+- Engine: conversation style as an ordered scale with its own reasons ("You both enjoy deep, meaningful
+  conversation"); gatherings prefer a mix of deeper and lighter talkers.
+- Companion: `detectConversationStyle()` (explicit statements only) and a `conversationStyle` field in the Claude
+  output schema; proposal card in the chat; `approveStyleProposal` / `dismissStyleProposal` scoped to the member (D-056).
+- Tests: `tests/conversation-style.test.ts` (6). Total 136 passed, 1 skipped. Browser run 460 checks, 0 problems
+  (says "I hate small talk", approves, profile shows the style). No schema change, so no PostgreSQL re-run needed.

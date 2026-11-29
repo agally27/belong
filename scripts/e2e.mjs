@@ -185,6 +185,16 @@ try {
     await page.waitForFunction((want) => document.querySelectorAll("button").length && [...document.querySelectorAll("button")].filter((b) => b.textContent.includes("Remember privately")).length === want, n - 1);
   }
 
+  // Conversation-style proposal: suggested from what the member said, applied only on approval.
+  await page.fill("#companion-message", "Honestly, I hate small talk");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("text=Add to your profile?");
+  ok(await page.locator("text=deep, meaningful talks").first().isVisible(), "the proposed conversation style is shown");
+  await page.click("button:has-text('Add to my profile')");
+  await page.waitForSelector("text=Add to your profile?", { state: "detached" });
+  await page.goto(BASE + "/profile", { waitUntil: "networkidle" });
+  ok(await page.locator('input[name="conversation"][value="deep"]').isChecked(), "approved conversation style is saved to the profile");
+
   // Privacy page shows the signal
   const privacy = await visit(page, "/settings/privacy", "journey");
   ok(/hiking/i.test(privacy) && /Current moment/i.test(privacy), "privacy page should list the shared hiking moment");

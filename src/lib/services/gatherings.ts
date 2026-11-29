@@ -2,7 +2,7 @@ import { env } from "../config";
 import { getDb, json, now, pair, uid } from "../db";
 import { mockConnectionIdeas } from "../ai/mock";
 import { milesBetween } from "../geo";
-import { SLOT_LABEL } from "../matching/engine";
+import { SLOT_LABEL, TALK } from "../matching/engine";
 import { topicLabel, TOPICS } from "../matching/topics";
 import { AppError, audit, flag, forbidden, notFound, notify } from "./core";
 import { previewsById, type MemberPreview } from "./members";
@@ -103,7 +103,7 @@ export async function proposeGatherings(opts: { quiet?: boolean } = {}): Promise
   const key = (a: string, b: string) => pair(a, b).join("|");
 
   // What each eligible member brings: topics (and whether it's a live wish), free slots, social energy.
-  type Person = { id: string; topics: Map<string, boolean>; slots: string[]; energy: number };
+  type Person = { id: string; topics: Map<string, boolean>; slots: string[]; energy: number; talk: number };
   const people = new Map<string, Person>();
   for (const [id, signals] of byUser) {
     const ctx = contexts.get(id);
@@ -117,7 +117,7 @@ export async function proposeGatherings(opts: { quiet?: boolean } = {}): Promise
       if (!TOPICS[s.topic] || !["interest", "intention", "moment"].includes(s.kind)) continue;
       topics.set(s.topic, topics.get(s.topic) || s.temporary);
     }
-    people.set(id, { id, topics, slots, energy: ENERGY.indexOf(styles.find((x) => ENERGY.includes(x)) ?? "easy-going") });
+    people.set(id, { id, topics, slots, energy: ENERGY.indexOf(styles.find((x) => ENERGY.includes(x)) ?? "easy-going"), talk: TALK.indexOf(styles.find((x) => TALK.includes(x)) ?? "") });
   }
 
   const byTopic = new Map<string, Person[]>();
@@ -145,11 +145,12 @@ export async function proposeGatherings(opts: { quiet?: boolean } = {}): Promise
         if (group.includes(c)) continue;
         if (!group.every((g) => reachable(g.id, c.id) && !blocks.has(key(g.id, c.id)))) continue;
         if (!c.slots.some((s) => slots.includes(s))) continue;
-        // A familiar face helps; so does a mix of quieter and livelier people.
+        // A familiar face helps; so does a mix of quieter and livelier people, and of deeper and lighter talkers.
         const familiar = group.some((g) => friends.has(key(g.id, c.id))) ? 1 : 0;
         const mix = group.filter((g) => g.energy === c.energy).length / group.length;
+        const talkMix = c.talk < 0 ? 0.5 : group.filter((g) => g.talk === c.talk).length / group.length;
         const near = milesBetween(contexts.get(seed.id)!.point!, contexts.get(c.id)!.point!);
-        const score = familiar * 1.5 + (c.topics.get(topic) ? 1 : 0) + (1 - mix) - near / 20;
+        const score = familiar * 1.5 + (c.topics.get(topic) ? 1 : 0) + (1 - mix) + 0.5 * (1 - talkMix) - near / 20;
         if (score > bestScore) {
           best = c;
           bestScore = score;

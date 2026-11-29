@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useOptimistic, useRef, useState } from "react";
 import { SendHorizontal } from "lucide-react";
-import { approveIntentionAction, approveMemoryAction, dismissIntentionAction, dismissMemoryAction, sendCompanionMessageAction } from "@/app/actions";
+import { approveIntentionAction, approveMemoryAction, approveStyleAction, dismissIntentionAction, dismissMemoryAction, dismissStyleAction, sendCompanionMessageAction } from "@/app/actions";
 import { ActionButton } from "@/components/forms";
 import { Badge, CompanionOrb, cx } from "@/components/ui";
 
@@ -13,13 +13,15 @@ export interface ChatMessage {
   suggestions: string[];
   memories: { id: string; category: string; categoryLabel: string; content: string; shareable: boolean }[];
   intention: { id: string; title: string; mode: string } | null;
+  /** Label of a proposed conversation style, e.g. "deep, meaningful talks". */
+  styleLabel: string | null;
 }
 
 export function CompanionChat({ messages, companionName, companionStyle, canShareIntentions }: { messages: ChatMessage[]; companionName: string; companionStyle: string; canShareIntentions: boolean }) {
   const [state, formAction, pending] = useActionState(sendCompanionMessageAction, {});
   const [optimistic, addOptimistic] = useOptimistic(messages, (cur, text: string) => [
     ...cur,
-    { id: "pending", role: "member" as const, content: text, suggestions: [], memories: [], intention: null },
+    { id: "pending", role: "member" as const, content: text, suggestions: [], memories: [], intention: null, styleLabel: null },
   ]);
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
@@ -99,6 +101,24 @@ export function CompanionChat({ messages, companionName, companionStyle, canShar
                       Keep it private
                     </ActionButton>
                     <ActionButton action={dismissIntentionAction} fields={{ id: m.intention.id }} variant="ghost">
+                      No thanks
+                    </ActionButton>
+                  </div>
+                </div>
+              )}
+
+              {m.styleLabel && (
+                <div className="mt-2.5 rounded-2xl border border-lavender-200 bg-lavender-50 p-4 text-left">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-lavender-700">Add to your profile?</p>
+                  <p className="mt-1 text-[0.95rem] text-charcoal">
+                    In conversation I enjoy <strong>{m.styleLabel}</strong>
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-500">Shared as a social-style signal only if you share your social style in Privacy &amp; consent. You can change it on your profile at any time.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <ActionButton action={approveStyleAction} fields={{ id: m.id }} variant="primary">
+                      Add to my profile
+                    </ActionButton>
+                    <ActionButton action={dismissStyleAction} fields={{ id: m.id }} variant="ghost">
                       No thanks
                     </ActionButton>
                   </div>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Settings2 } from "lucide-react";
 import { CompanionOrb, LinkButton, Notice, SimulatedBadge } from "@/components/ui";
-import { MEMORY_CATEGORIES } from "@/lib/config";
+import { MEMORY_CATEGORIES, PERSONALITY } from "@/lib/config";
 import { aiStatus, ensureWelcome, getThread } from "@/lib/services/companion";
 import { getConsents } from "@/lib/services/core";
 import { getCompanion } from "@/lib/services/profile";
@@ -25,6 +25,7 @@ export default async function CompanionPage({ searchParams }: { searchParams: Pr
       return { id: mem.id, category: mem.category, categoryLabel: cat?.label ?? mem.category, content: mem.content, shareable: Boolean(cat?.shareable) };
     }),
     intention: m.intention ? { id: m.intention.id, title: m.intention.title, mode: m.intention.mode } : null,
+    styleLabel: m.conversationStyle ? PERSONALITY.conversation.options[m.conversationStyle] : null,
   }));
   return (
     <div>

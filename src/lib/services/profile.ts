@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getDb, json, now } from "../db";
-import { AVAILABILITY_SLOTS, COMPANION_STYLES, COMPANION_TONES, PERSONALITY, type Personality } from "../config";
+import { AVAILABILITY_SLOTS, COMPANION_STYLES, COMPANION_TONES, PERSONALITY, type Personality, type PersonalityKey } from "../config";
 import { districtPoint, RADIUS_OPTIONS, toDistrict } from "../geo";
 import { TOPICS } from "../matching/topics";
 import { AppError, audit } from "./core";
@@ -102,11 +102,11 @@ export const profileSchema = z.object({
   interests: z.array(z.string()).max(12, "Choose up to 12 interests.").default([]),
   values: z.array(z.string().trim().min(1).max(30)).max(8).default([]),
   personality: z
-    .object({
-      group: z.enum(Object.keys(PERSONALITY.group.options) as [string, ...string[]]).optional(),
-      energy: z.enum(Object.keys(PERSONALITY.energy.options) as [string, ...string[]]).optional(),
-      pace: z.enum(Object.keys(PERSONALITY.pace.options) as [string, ...string[]]).optional(),
-    })
+    .object(
+      Object.fromEntries(
+        (Object.keys(PERSONALITY) as PersonalityKey[]).map((k) => [k, z.enum(Object.keys(PERSONALITY[k].options) as [string, ...string[]]).optional()]),
+      ) as Record<PersonalityKey, z.ZodOptional<z.ZodEnum<Record<string, string>>>>,
+    )
     .default({}),
   lookingFor: z.array(z.enum(Object.keys(LOOKING_FOR) as [string, ...string[]])).default([]),
   /** A postcode or district. Only the district is kept. */

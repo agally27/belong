@@ -28,6 +28,7 @@ const replySchema = z.object({
       days: z.number(),
     })
     .nullable(),
+  conversationStyle: z.enum(["deep", "mixed", "light"]).nullable(),
   suggestions: z.array(z.string()),
 });
 
@@ -45,6 +46,7 @@ How to behave:
 Structured output:
 - "memories": 0-2 short third-person notes worth remembering IF the member said something durable about themselves this turn (e.g. "Enjoys wild swimming"). These are proposals; the member approves each one. Categories: ${MEMORY_CATEGORIES.map((c) => `${c.id} (${c.hint})`).join("; ")}. Never propose health, sexuality, religion, politics, finances or third parties' details.
 - "intention": set ONLY when the member expresses a current wish for company or collaboration. The title is shared with the matching network if approved, so write it as a short neutral phrase using a topic from this list, with no personal details: ${TOPIC_LIST.map((t) => t.label).join(", ")}. "moment" = next few days (days 2-5), "intention" = ongoing (7-21), "collaboration" = making something together (14-30). Otherwise null.
+- "conversationStyle": set ONLY when you are told you may propose one AND the member has explicitly described how they like to talk this turn (e.g. "I hate small talk" → "deep"; "I like to keep things light" → "light"; "a bit of both" → "mixed"). Never infer it from how they write. The member approves it before it is used. Otherwise null.
 - "suggestions": 2-3 short things the member might say next.`;
 
 function client() {
@@ -69,6 +71,7 @@ export const claudeProvider: AIProvider = {
         ctx.intentions.length ? `Active intentions: ${ctx.intentions.join("; ")}.` : "",
         `Waiting in the app: ${ctx.waitingSuggestions} suggested connections, ${ctx.waitingIntroductions} introductions awaiting the member's answer.`,
         ctx.canProposeMemories ? "" : "The member has turned memory suggestions off: return an empty memories array.",
+        ctx.canProposeStyle ? "You may propose a conversationStyle if the member states one." : "The member has already chosen a conversation style: return conversationStyle null.",
       ]
         .filter(Boolean)
         .join("\n");
@@ -99,6 +102,7 @@ export const claudeProvider: AIProvider = {
         intention: out.intention
           ? { ...out.intention, days: Math.min(30, Math.max(1, Math.round(out.intention.days))) }
           : null,
+        conversationStyle: ctx.canProposeStyle ? out.conversationStyle : null,
         suggestions: out.suggestions.slice(0, 3),
       };
     } catch (error) {

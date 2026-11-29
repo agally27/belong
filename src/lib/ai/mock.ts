@@ -2,6 +2,7 @@ import { extractTopics, topicLabel, TOPICS } from "../matching/topics";
 import type {
   AIProvider,
   CompanionContext,
+  ConversationStyle,
   CompanionReply,
   ConnectionIdeas,
   ConnectionIdeasInput,
@@ -115,6 +116,20 @@ function detectMemories(text: string, topics: string[], ctx: CompanionContext): 
   return out.filter((m) => !known.has(m.content.toLowerCase())).slice(0, 2);
 }
 
+/**
+ * Only an explicit description of how the member likes to talk counts — the
+ * companion never guesses a style from how long or how often someone writes.
+ * The "light" patterns are checked first so "I don't like deep conversations" reads as light.
+ */
+export function detectConversationStyle(text: string): ConversationStyle | null {
+  if (/(keep (it|things) light|light[- ]hearted (chat|conversation)|(love|enjoy|like) (a bit of )?banter|nothing too (deep|heavy|serious)|(easy|light|casual) (chat|conversation)s? (is|are) (more )?my thing|(don't|do not|can't|never) (like|enjoy|do) (deep|heavy|serious) (conversations?|chats?|talks?))/i.test(text)) return "light";
+  if (/((love|enjoy|like|prefer|crave|miss) (a )?((really|proper|good) )?(deep|meaningful|big) (conversations?|chats?|talks?)|(hate|can't stand|not (big on|a fan of|great at)|struggle with|skip the) small talk)/i.test(text)) return "deep";
+  if (/(bit of both|mix of (deep|serious) and (light|silly)|depends on my mood) .*(conversation|chat|talk)|(conversation|chat|talk).*(bit of both|mix of deep and light)/i.test(text)) return "mixed";
+  return null;
+}
+
+const STYLE_WORDS: Record<ConversationStyle, string> = { deep: "deep, meaningful talks", mixed: "a mix of deep and light conversation", light: "light, easy chat" };
+
 export function mockCompanionReply(ctx: CompanionContext): CompanionReply {
   const text = ctx.message.trim();
   const seed = hash(text) + ctx.history.length;
@@ -184,6 +199,7 @@ export function mockCompanionReply(ctx: CompanionContext): CompanionReply {
   const { liked: topics, disliked } = positiveTopics(text);
   const intention = detectIntention(text, topics);
   const memories = ctx.canProposeMemories ? detectMemories(text, topics, ctx) : [];
+  const conversationStyle = ctx.canProposeStyle ? detectConversationStyle(text) : null;
   const parts: string[] = [];
 
   if (LONELY.test(text)) {
@@ -222,6 +238,9 @@ export function mockCompanionReply(ctx: CompanionContext): CompanionReply {
     parts.push(pick(GENERIC, seed + 2));
   }
 
+  if (conversationStyle) {
+    parts.push(`It sounds like you enjoy ${STYLE_WORDS[conversationStyle]}. If you'd like, I can add that to your profile so I look for people who talk the same way — only if you say yes.`);
+  }
   if (memories.length) {
     parts.push(`I've suggested ${memories.length === 1 ? "something" : "a couple of things"} to remember below — nothing is saved unless you approve it.`);
   }
@@ -235,7 +254,7 @@ export function mockCompanionReply(ctx: CompanionContext): CompanionReply {
       ? [`I'd love to find someone to share ${topicLabel(topics[0])} with`, "Who might I get along with?"]
       : ["Something I love doing is…", "I'd like to meet people who…", "This weekend I'm hoping to…"];
 
-  return { text: parts.join(" "), memories, intention, suggestions };
+  return { text: parts.join(" "), memories, intention, conversationStyle, suggestions };
 }
 
 const STARTERS: Record<string, string[]> = {

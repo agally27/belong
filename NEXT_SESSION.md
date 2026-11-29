@@ -51,10 +51,10 @@ If the owner has given no other instruction, work down this list, one commit eac
 
 Every idea discussed with the owner is now built. With no other instruction, the next task is:
 
-8. **Sign-in throttling that works across server instances.** It is in-memory today, so on Vercel each instance
-   counts separately. Store attempts in the database (new migration; key = hashed email + coarse IP bucket), keep the
-   current limits, prune old rows in the scheduled run, and cover it in `tests/privacy.test.ts` or a new suite.
-   Then consider two-factor authentication (TOTP) for admins.
+8. ~~Sign-in throttling across server instances~~ — done 2026-11-29 (D-060).
+9. **Next: two-factor authentication (TOTP) for administrators**, optional for members. Authenticator-app codes
+   (RFC 6238, implemented with `node:crypto`, no new service), recovery codes stored hashed, required for admin
+   sign-in once enabled, and covered by tests. Keep the demo admin's one-click sign-in working in demo mode only.
 
 Or ask the owner which integration (Supabase, Claude key, email, Stripe) to connect first — see `INTEGRATION_CHECKLIST.md`.
 

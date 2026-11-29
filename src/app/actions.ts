@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { ZodError } from "zod";
 import type { ActionState } from "@/components/forms";
 import { CONSENTS, PERSONALITY, type ConsentKey, type PersonalityKey } from "@/lib/config";
@@ -91,7 +92,8 @@ export async function registerAction(_: ActionState, f: FormData): Promise<Actio
 export async function loginAction(_: ActionState, f: FormData): Promise<ActionState> {
   let home = "/dashboard";
   try {
-    const { token, user } = await auth.login(str(f, "email"), String(f.get("password") ?? ""));
+    const h = await headers();
+    const { token, user } = await auth.login(str(f, "email"), String(f.get("password") ?? ""), { ip: h.get("x-forwarded-for") ?? h.get("x-real-ip") });
     await setSessionCookie(token);
     home = user.role === "admin" && !user.onboardedAt ? "/admin" : user.onboardedAt ? "/dashboard" : "/onboarding";
   } catch (e) {

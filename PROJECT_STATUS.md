@@ -5,7 +5,7 @@ _Last updated: 2026-11-29 · conversation styles, friend-group bridges and live 
 ## Summary
 
 All 27 modules in the specification are built and working locally with no external credentials.
-Verified by: 153 automated tests, a real-browser run of the whole member journey plus every page at desktop and
+Verified by: 158 automated tests, a real-browser run of the whole member journey plus every page at desktop and
 phone widths (463 checks), a clean lint/typecheck/production build, and the seeded journey on PostgreSQL 16.
 
 **Not done, by design:** production services (database hosting, Claude key, Stripe, email, push, maps, storage,
@@ -47,7 +47,7 @@ domain, deployment). **Nothing has been deployed.**
 **Account and security**
 - Email verification and password reset are built, but use a local outbox until an email provider is configured;
   outside demo mode verification isn't enforced until then.
-- No two-factor authentication. Sign-in throttling is in-memory per server instance.
+- No two-factor authentication. Sign-in throttling is stored in the database, so it holds across server instances (D-060).
 - A strict nonce-based Content-Security-Policy is in place. No independent security review has been done.
 
 **AI**

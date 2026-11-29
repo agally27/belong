@@ -146,28 +146,60 @@ export async function register(input: z.input<typeof registerSchema>): Promise<{
   return { user: toUser(row!), token };
 }
 
-// Simple in-memory throttle; replace with a shared store (e.g. Upstash) when scaling horizontally.
-const attempts = new Map<string, { n: number; until: number }>();
+/**
+ * Sign-in throttling, stored in the database so every server instance shares it.
+ * Up to 8 failed attempts per email address, and 40 per network, in any 10 minutes.
+ * Only hashes are stored; rows are pruned after a day (pruneLoginAttempts).
+ */
+export const LOGIN_LIMITS = { perEmail: 8, perNetwork: 40, windowMinutes: 10 };
+const attemptKey = (kind: "email" | "net", value: string) => createHash("sha256").update(`belong-login:${kind}:${value}`).digest("hex");
 
-export async function login(emailRaw: string, password: string): Promise<{ user: User; token: string }> {
+/** IPv4 as-is; IPv6 by its /64, since one household or device may rotate through many addresses. */
+export function networkOf(ip: string | null | undefined): string | null {
+  const v = String(ip ?? "").split(",")[0].trim().replace(/^::ffff:/, "");
+  if (!v) return null;
+  if (v.includes(":")) return v.split(":").slice(0, 4).join(":").toLowerCase();
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? v : null;
+}
+
+// Compared against when the email is unknown, so a wrong email takes as long as a wrong password.
+let dummyHash: Promise<string> | null = null;
+
+export async function login(emailRaw: string, password: string, opts: { ip?: string | null } = {}): Promise<{ user: User; token: string }> {
   const email = String(emailRaw ?? "").trim().toLowerCase();
   const fail = new AppError("That email and password don't match. Please try again.", "forbidden");
-  const a = attempts.get(email);
-  if (a && a.n >= 8 && a.until > Date.now()) {
-    throw new AppError("Too many attempts. Please wait a few minutes and try again.", "limit");
-  }
   const db = await getDb();
+  const since = new Date(Date.now() - LOGIN_LIMITS.windowMinutes * 60_000).toISOString();
+  const keys: [string, number][] = [[attemptKey("email", email), LOGIN_LIMITS.perEmail]];
+  const net = networkOf(opts.ip);
+  if (net) keys.push([attemptKey("net", net), LOGIN_LIMITS.perNetwork]);
+  for (const [key, limit] of keys) {
+    const n = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM login_attempts WHERE key_hash = ? AND created_at > ?", [key, since]);
+    if (Number(n?.n ?? 0) >= limit) throw new AppError("Too many attempts. Please wait a few minutes and try again.", "limit");
+  }
   const row = await db.get<UserRow>("SELECT * FROM users WHERE email = ?", [email]);
-  const ok = row ? await verifyPassword(password, row.password_hash) : false;
+  let ok = false;
+  if (row) ok = await verifyPassword(password, row.password_hash);
+  else await verifyPassword(password, await (dummyHash ??= hashPassword("belong-not-a-real-password")));
   if (!row || !ok) {
-    attempts.set(email, { n: (a && a.until > Date.now() ? a.n : 0) + 1, until: Date.now() + 10 * 60_000 });
+    const ts = now();
+    for (const [key] of keys) await db.run("INSERT INTO login_attempts (id, key_hash, created_at) VALUES (?, ?, ?)", [uid(), key, ts]);
     throw fail;
   }
   if (row.status !== "active") throw new AppError("This account is currently suspended. Contact support for help.", "forbidden");
-  attempts.delete(email);
+  await db.run("DELETE FROM login_attempts WHERE key_hash = ?", [keys[0][0]]);
   await db.run("UPDATE users SET last_active_at = ? WHERE id = ?", [now(), row.id]);
   await audit(row.id, "user.login", "user", row.id);
   return { user: toUser(row), token: await createSession(row.id) };
+}
+
+/** Run by the scheduled network run. */
+export async function pruneLoginAttempts(): Promise<number> {
+  const db = await getDb();
+  const cutoff = new Date(Date.now() - 86400000).toISOString();
+  const n = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM login_attempts WHERE created_at < ?", [cutoff]);
+  await db.run("DELETE FROM login_attempts WHERE created_at < ?", [cutoff]);
+  return Number(n?.n ?? 0);
 }
 
 export async function changePassword(userId: string, current: string, next: string) {

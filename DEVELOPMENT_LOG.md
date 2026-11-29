@@ -179,3 +179,10 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
   the conversation thread merges live messages with the page's own (D-059). `formatMessageTime()` in `lib/time.ts`.
 - Tests: `tests/realtime.test.ts` (4). Total 153 passed, 1 skipped. Browser run 463 checks, 0 problems — Eleanor sends a
   message from a second browser and it appears in Alex's open conversation without a reload.
+
+## 2026-11-29 · Sign-in throttling across instances
+
+- Migration `0008_login_attempts.sql`; `login()` counts failures per hashed email and per network; `pruneLoginAttempts()`
+  in the scheduled run; the login action passes the client address (D-060). Timing no longer reveals unknown emails.
+- Tests: `tests/login-throttle.test.ts` (5). Total 158 passed, 1 skipped. PostgreSQL suite passed (applies 0008).
+  Browser run 463 checks, 0 problems.

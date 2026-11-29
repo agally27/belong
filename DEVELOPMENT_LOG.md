@@ -186,3 +186,6 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
   in the scheduled run; the login action passes the client address (D-060). Timing no longer reveals unknown emails.
 - Tests: `tests/login-throttle.test.ts` (5). Total 158 passed, 1 skipped. PostgreSQL suite passed (applies 0008).
   Browser run 463 checks, 0 problems.
+- CI run for this change failed in `tests/postgres.test.ts`: the concurrent-migration check assumed one instance
+  applies every file, but the lock is per file, so instances may share the work (correct behaviour). The test now
+  checks the real guarantee — each migration applied exactly once in total — and reads the list from `db/migrations`.

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { withDb } from "@/lib/db";
 import { migrate } from "@/lib/db/migrate";
@@ -17,6 +19,7 @@ import { analytics } from "@/lib/services/admin";
  * The test drops and recreates the public schema.
  */
 const url = process.env.TEST_DATABASE_URL;
+const ALL_MIGRATIONS = fs.readdirSync(path.join(process.cwd(), "db/migrations")).filter((f) => f.endsWith(".sql")).sort();
 
 describe("placeholder rewriting", () => {
   it("numbers ? placeholders and leaves string literals alone", () => {
@@ -29,14 +32,14 @@ describe.skipIf(!url)("PostgreSQL driver", () => {
     const db = await createPostgresDb(url!);
     try {
       await db.exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
-      expect(await migrate(db)).toEqual(["0001_init.sql", "0002_local_and_gatherings.sql", "0003_feedback.sql", "0004_host_tools.sql", "0005_life_stage_and_bridges.sql", "0006_account_tokens.sql", "0007_email_notifications.sql", "0008_login_attempts.sql"]);
+      expect(await migrate(db)).toEqual(ALL_MIGRATIONS);
       expect(await migrate(db)).toEqual([]); // idempotent
       // Several instances starting at once (e.g. serverless cold starts) don't trip over each other.
       await db.exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
       const others = await Promise.all([createPostgresDb(url!), createPostgresDb(url!), createPostgresDb(url!)]);
       const results = await Promise.all([db, ...others].map((d) => migrate(d)));
-      expect(results.flat().sort()).toEqual(results.find((r) => r.length)!.slice().sort());
-      expect(results.filter((r) => r.length).length).toBe(1);
+      // Each file is applied exactly once in total — the instances may share the work between them.
+      expect(results.flat().sort()).toEqual(ALL_MIGRATIONS);
       await Promise.all(others.map((d) => d.close()));
       await withDb(db, async () => {
         await ensureBaseline(db);

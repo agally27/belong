@@ -163,3 +163,12 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
   The demo seed has no friend triangles, so the demo doesn't show one; no schema change, so no PostgreSQL re-run.
 - Note: `pkill -f "next start"` doesn't stop the server process (it runs as `next-server`); use
   `pkill -f "next-server|next start"`, or the next browser run silently hits the old server.
+
+## 2026-11-29 · Friend-group bridges in the demo
+
+- Seed: three new fictional members (Owen, Lucy, Sam; BS3/BS4) connected to each other; Alex–Priya and
+  Eleanor–Priya connections added. Alex now sees "You and your friends meet another group of friends nearby".
+- Rule: no friend bridge between groups whose members share a Circle (D-058). Joint meet-ups prefer in-person ideas.
+- Browser journey: checks the friend-group invite and that the other group stays unnamed; the feedback step now
+  answers the card about Eleanor specifically (Alex is also asked about Priya).
+- Tests 149 passed, 1 skipped. Browser run 462 checks, 0 problems.

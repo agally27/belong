@@ -48,7 +48,7 @@ If the owner has given no other instruction, work down this list, one commit eac
 6. ~~Bridges between informal friend groups~~ — done 2026-11-29 (D-057).
 
 Every idea discussed with the owner is now built. With no other instruction, good next steps that need no credentials:
-seed one friend group in the demo so friend bridges can be seen; real-time messaging behind an adapter; or ask the
+real-time messaging behind an adapter (the demo friend groups are done — D-058); or ask the
 owner which integration (Supabase, Claude key, email, Stripe) to connect first — see `INTEGRATION_CHECKLIST.md`.
 
 If the owner HAS supplied credentials, do the matching item in `INTEGRATION_CHECKLIST.md` first.

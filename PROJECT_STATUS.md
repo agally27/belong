@@ -5,8 +5,8 @@ _Last updated: 2026-11-29 · conversation-style signals and friend-group bridges
 ## Summary
 
 All 27 modules in the specification are built and working locally with no external credentials.
-Verified by: 148 automated tests, a real-browser run of the whole member journey plus every page at desktop and
-phone widths (460 checks), a clean lint/typecheck/production build, and the seeded journey on PostgreSQL 16.
+Verified by: 149 automated tests, a real-browser run of the whole member journey plus every page at desktop and
+phone widths (462 checks), a clean lint/typecheck/production build, and the seeded journey on PostgreSQL 16.
 
 **Not done, by design:** production services (database hosting, Claude key, Stripe, email, push, maps, storage,
 domain, deployment). **Nothing has been deployed.**

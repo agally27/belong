@@ -4,7 +4,7 @@ import { districtPoint } from "../geo";
 import { hashPassword } from "../services/auth";
 import { requestIntroduction, respondToIntroduction } from "../services/introductions";
 import { createIntention, createMemory } from "../services/memory";
-import { proposeBridges } from "../services/gatherings";
+import { proposeBridges, proposeFriendBridges } from "../services/gatherings";
 import { runNetwork } from "../services/network";
 import { syncSignals } from "../services/signals";
 
@@ -158,6 +158,33 @@ const MEMBERS: DemoMember[] = [
     memories: [["interests", "Enjoys climbing and hiking", true]],
     intentions: [["Climbing company this weekend", "moment", 4]], joinedDaysAgo: 2,
   },
+  {
+    key: "owen", name: "Owen Price", pronouns: "he/him", age: "25–34", area: "Bedminster, Bristol", hue: 190,
+    bio: "Teacher by day, film photographer at weekends. Will walk a long way for a flat white.",
+    interests: ["coffee", "photography", "hiking", "cycling"], values: ["patience", "humour"],
+    personality: { group: "small", energy: "balanced", pace: "steady", conversation: "mixed" }, lookingFor: ["friendship", "activity_partners"],
+    companion: ["Fern", "playful", "sage"],
+    memories: [["interests", "Enjoys film photography", true]],
+    intentions: [], joinedDaysAgo: 20,
+  },
+  {
+    key: "lucy", name: "Lucy Evans", pronouns: "she/her", age: "25–34", area: "Southville, Bristol", hue: 310,
+    bio: "Bookshop assistant and coffee snob. Our little group started over a shared table at a café.",
+    interests: ["coffee", "reading", "hiking", "baking"], values: ["kindness", "curiosity"],
+    personality: { group: "small", energy: "quiet", pace: "planned", conversation: "deep" }, lookingFor: ["friendship", "conversation"],
+    companion: ["Wren", "thoughtful", "lavender"],
+    memories: [["interests", "Enjoys reading and baking", true]],
+    intentions: [], joinedDaysAgo: 22,
+  },
+  {
+    key: "sam", name: "Sam Adeyemi", pronouns: "they/them", age: "35–44", area: "Windmill Hill, Bristol", hue: 60,
+    bio: "Bike mechanic, amateur photographer, always up for a walk on the Downs.",
+    interests: ["photography", "coffee", "cycling", "hiking"], values: ["generosity", "fun"],
+    personality: { group: "small", energy: "lively", pace: "spontaneous", conversation: "light" }, lookingFor: ["friendship", "activity_partners"],
+    companion: ["Ash", "warm", "sky"],
+    memories: [["interests", "Enjoys cycling and photography", true]],
+    intentions: [], joinedDaysAgo: 21,
+  },
 ];
 
 const ago = (days: number, hours = 0) => new Date(Date.now() - days * 86400000 - hours * 3600000).toISOString();
@@ -194,6 +221,9 @@ export async function seedDemo(db: Db) {
     ravi: ["BS7", 10, false, ["weekday_evenings", "weekend_evenings"]],
     eleanor: ["BS3", 5, false, ["weekday_mornings", "weekend_mornings"]],
     jamal: ["BS4", 25, false, ["weekend_mornings", "weekday_evenings"]],
+    owen: ["BS3", 10, false, ["weekend_mornings", "weekend_afternoons"]],
+    lucy: ["BS3", 10, false, ["weekend_mornings", "weekday_evenings"]],
+    sam: ["BS4", 10, false, ["weekend_mornings", "weekend_afternoons"]],
   };
 
   // Administrator (not a member of the network).
@@ -284,6 +314,12 @@ export async function seedDemo(db: Db) {
   ]);
   await connect("priya", "jamal", 6, [["priya", "Leigh Woods on Sunday?"], ["jamal", "I'm in. I'll bring the good snacks."]]);
   await connect("tom", "ravi", 4, [["ravi", "Chess or Catan first?"], ["tom", "Catan. I need to lose at something new."]]);
+  // Two informal friend groups who don't know each other yet, for the friend-group get-together.
+  await connect("priya", "alex", 7, [["priya", "Thanks for the walk on Sunday — same time next week?"], ["alex", "Definitely. I'll bring the camera."]]);
+  await connect("eleanor", "priya", 8, [["eleanor", "Priya, have you read the new one by that author we talked about?"], ["priya", "Halfway through. No spoilers!"]]);
+  await connect("owen", "lucy", 15, [["lucy", "Same table on Saturday?"], ["owen", "Wouldn't miss it."]]);
+  await connect("sam", "owen", 14, [["sam", "Fancy a ride out to Chew Valley?"], ["owen", "Only if there's a café at the end."]]);
+  await connect("lucy", "sam", 12, [["lucy", "Loved your photos from the harbour!"], ["sam", "Thank you! Next time come along."]]);
   await connect("mei", "aisha", 3, [["aisha", "I'd love to see your illustrations — I have a story that needs pictures."], ["mei", "Send it over! That sounds like exactly my kind of project."]]);
 
   // Tom asks to be introduced to Alex — waiting for Alex's answer.
@@ -344,6 +380,7 @@ export async function seedDemo(db: Db) {
 
   // Now that Circles exist, the network can spot groups that would enjoy meeting each other.
   await proposeBridges({ quiet: true });
+  await proposeFriendBridges({ quiet: true });
 
   // Alex's companion conversation so far.
   const alex = ids.alex;

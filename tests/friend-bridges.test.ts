@@ -7,6 +7,7 @@ import { listGatherings, proposeBridges, proposeFriendBridges, respondToGatherin
 import { getMessages } from "@/lib/services/messaging";
 import { runNetwork } from "@/lib/services/network";
 import { blockUser } from "@/lib/services/safety";
+import { createCircle, joinCircle } from "@/lib/services/circles";
 
 describe("finding friend groups", () => {
   it("knits triangles that share a connection into one group", () => {
@@ -146,6 +147,16 @@ describe("bridges between informal friend groups", () => {
     inDb(async () => {
       const { side1, side2 } = await twoGroups();
       await befriend(side1[0], side2[0]);
+      expect(await proposeFriendBridges()).toBe(0);
+    }),
+  );
+
+  it(
+    "doesn't bridge groups whose members already share a Circle",
+    inDb(async () => {
+      const { side1, side2 } = await twoGroups();
+      const c = await createCircle(side1[0], { name: "Book club", topic: "reading", capacity: 6 });
+      await joinCircle(side2[0], c);
       expect(await proposeFriendBridges()).toBe(0);
     }),
   );

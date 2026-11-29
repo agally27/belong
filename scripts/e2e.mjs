@@ -365,9 +365,13 @@ try {
     const gath = await visit(p, "/gatherings", "alex");
     ok(/Sunday Walkers meets Southville Dog Walkers/.test(gath), "Alex should be offered a bridge between two Circles");
     ok(/at least two people from each Circle/.test(gath), "bridge rules are explained");
+    ok(/You and your friends meet another group of friends nearby/.test(gath), "Alex should be offered a get-together with another friend group");
+    ok(!/Owen|Lucy|Sam Adeyemi/.test(gath), "the other friend group stays unnamed until it's confirmed");
     await p.goto(BASE + "/dashboard", { waitUntil: "networkidle" });
     ok(await p.locator("text=How's it going with Eleanor?").first().isVisible(), "a private feedback question should appear after a few days");
-    await p.locator("button:has-text('We met — it was great')").first().click();
+    // Alex may be asked about more than one connection; answer the card about Eleanor.
+    const eleanorCard = p.locator("div", { has: p.locator("text=How's it going with Eleanor?") }).filter({ has: p.locator("button:has-text('We met — it was great')") }).last();
+    await eleanorCard.locator("button:has-text('We met — it was great')").click();
     await p.waitForSelector("text=Your companion will use this");
     await p.goto(BASE + "/dashboard", { waitUntil: "networkidle" });
     ok((await p.locator("text=How's it going with Eleanor?").count()) === 0, "feedback is asked once");

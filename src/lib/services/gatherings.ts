@@ -468,7 +468,10 @@ async function createBridge(
   const respondBy = new Date(Math.min(Date.now() + 4 * 86400000, starts.getTime() - 86400000));
   // An idea that suits both groups, worded as a joint get-together.
   const ideas = mockConnectionIdeas({ theirFirstName: "", sharedTopics: [s1.topic, s2.topic], reasons: [] }).activities;
-  const idea = `Joint meet-up: ${forGroup(ideas[1] ?? ideas[0]).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}`;
+  // Something to do together in person (not "compare notes" at a distance), varied from the one-to-one suggestion.
+  const inPerson = ideas.filter((x) => !/compare notes|online|video call/i.test(x));
+  const pick = inPerson[1] ?? inPerson[0] ?? ideas[0];
+  const idea = `Joint meet-up: ${forGroup(pick).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}`;
   const id = uid();
   const ts = now();
   await db.run(
@@ -578,6 +581,14 @@ export async function proposeFriendBridges(opts: { quiet?: boolean } = {}): Prom
   const edges = await consentedConnections();
   const linked = new Set(edges.map(([a, b]) => pair(a, b).join("|")));
   const groups = friendClusters(edges).map((members) => ({ id: groupId(members), members }));
+  // People who already share a Circle aren't strangers: they meet there already.
+  const circleMates = new Set<string>();
+  const byCircle = new Map<string, string[]>();
+  for (const r of await db.all<{ circle_id: string; user_id: string }>("SELECT m.circle_id, m.user_id FROM circle_members m JOIN circles c ON c.id = m.circle_id WHERE c.status = 'open'")) {
+    if (!byCircle.has(r.circle_id)) byCircle.set(r.circle_id, []);
+    byCircle.get(r.circle_id)!.push(r.user_id);
+  }
+  for (const members of byCircle.values()) for (const u of members) for (const v of members) if (u < v) circleMates.add(`${u}|${v}`);
 
   // Someone already invited to an open friend bridge isn't invited to another.
   // Two groups that were offered a bridge recently (two or more of the same people on each side) aren't offered again.
@@ -600,7 +611,7 @@ export async function proposeFriendBridges(opts: { quiet?: boolean } = {}): Prom
     for (let j = i + 1; j < groups.length; j++) {
       const [g1, g2] = [groups[i], groups[j]];
       if (g1.members.some((u) => g2.members.includes(u))) continue;
-      if (g1.members.some((u) => g2.members.some((v) => linked.has(pair(u, v).join("|"))))) continue; // they already know each other
+      if (g1.members.some((u) => g2.members.some((v) => linked.has(pair(u, v).join("|")) || circleMates.has(pair(u, v).join("|"))))) continue; // they already know each other
       const free1 = g1.members.filter((u) => !busy.has(u));
       const free2 = g2.members.filter((u) => !busy.has(u));
       if (free1.length < 2 || free2.length < 2 || cooled(g1.members, g2.members)) continue;

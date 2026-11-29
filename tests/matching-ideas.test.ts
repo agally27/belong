@@ -196,6 +196,8 @@ describe("demo world", () => {
       const bridges = (await listGatherings(user.id)).filter((g) => g.bridge);
       expect(bridges.map((b) => b.bridge)).toContainEqual({ kind: "circles", mine: "Sunday Walkers", other: "Southville Dog Walkers" });
       expect(bridges[0].title).toMatch(/^Joint meet-up/);
+      // …and one between Alex's own friends and another friend group nearby, nobody named.
+      expect(bridges.map((b) => b.bridge)).toContainEqual({ kind: "friends", mine: "You and your friends", other: "another group of friends nearby" });
       // Nobody is ever invited to two get-togethers at the same time.
       const { runNetwork } = await import("@/lib/services/network");
       await runNetwork();

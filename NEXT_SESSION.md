@@ -53,9 +53,12 @@ Every idea discussed with the owner is now built. With no other instruction, the
 
 8. ~~Sign-in throttling across server instances~~ — done 2026-11-29 (D-060).
 9. ~~Two-step sign-in~~ — done 2026-12-02 (D-061). Required for admins outside demo mode.
-10. **Next: live unread counts** — the Messages badge in the navigation and the conversation list should update
-    without a reload, reusing the polling approach in `adapters/realtime.ts` (a small `GET /api/unread` returning counts
-    only). Then: typing indicators are deliberately out of scope unless the owner asks.
+10. ~~Live unread counts~~ — done 2026-12-02 (D-062).
+
+The build list is complete. With no other instruction, ask the owner which integration to connect first (Supabase,
+Claude key, email, Stripe) — the code for each is ready or stubbed (`INTEGRATION_CHECKLIST.md`). Without credentials,
+useful low-risk work: an accessibility pass with a screen reader on the new pages (two-step, live updates), and
+reviewing `/privacy` wording for the newer features (two-step sign-in, live updates, friend-group bridges).
 
 Or ask the owner which integration (Supabase, Claude key, email, Stripe) to connect first — see `INTEGRATION_CHECKLIST.md`.
 
@@ -75,7 +78,7 @@ Browser test (needs Playwright + Chromium):
 ```bash
 npm run build
 rm -f data/e2e.db*
-DATABASE_FILE=./data/e2e.db PORT=3100 APP_URL=http://localhost:3100 BELONG_INSECURE_COOKIES=true npm start &
+DATABASE_FILE=./data/e2e.db PORT=3100 APP_URL=http://localhost:3100 BELONG_INSECURE_COOKIES=true BELONG_COUNTS_POLL_SECONDS=5 npm start &
 BASE_URL=http://localhost:3100 npm run test:e2e
 ```
 

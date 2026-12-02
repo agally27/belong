@@ -5,8 +5,8 @@ _Last updated: 2026-12-02 · two-step sign-in added_
 ## Summary
 
 All 27 modules in the specification are built and working locally with no external credentials.
-Verified by: 166 automated tests, a real-browser run of the whole member journey plus every page at desktop and
-phone widths (471 checks), a clean lint/typecheck/production build, and the seeded journey on PostgreSQL 16.
+Verified by: 167 automated tests, a real-browser run of the whole member journey plus every page at desktop and
+phone widths (472 checks), a clean lint/typecheck/production build, and the seeded journey on PostgreSQL 16.
 
 **Not done, by design:** production services (database hosting, Claude key, Stripe, email, push, maps, storage,
 domain, deployment). **Nothing has been deployed.**
@@ -23,7 +23,7 @@ domain, deployment). **Nothing has been deployed.**
 | M5 | Agent network and connection signals | ✅ |
 | M6 | Matching engine and Live Connection Intelligence | ✅ |
 | M7 | Discover and introductions | ✅ |
-| M8 | Messaging and BELONG Circles | ✅ (live updates by polling; no typing indicators) |
+| M8 | Messaging and BELONG Circles | ✅ (live messages and unread counts by polling; no typing indicators) |
 | M9 | Connection Graph and activities | ✅ |
 | M10 | Membership and subscriptions | ✅ with simulated payments |
 | M11 | Administration and analytics | ✅ |

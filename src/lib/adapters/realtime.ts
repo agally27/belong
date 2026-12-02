@@ -16,9 +16,19 @@ export interface RealtimeConfig {
   provider: "poll";
   /** How often an open, visible conversation checks for new messages. */
   intervalMs: number;
+  /** How often the member area checks its unread counts (navigation badges). */
+  countsIntervalMs: number;
 }
 
+const seconds = (name: string, fallback: number, min: number, max: number) => {
+  const n = Number(process.env[name] ?? fallback);
+  return Math.min(max, Math.max(min, Number.isFinite(n) ? n : fallback)) * 1000;
+};
+
 export function getRealtimeConfig(): RealtimeConfig {
-  const seconds = Number(process.env.BELONG_MESSAGE_POLL_SECONDS ?? 3);
-  return { provider: "poll", intervalMs: Math.min(60, Math.max(1, Number.isFinite(seconds) ? seconds : 3)) * 1000 };
+  return {
+    provider: "poll",
+    intervalMs: seconds("BELONG_MESSAGE_POLL_SECONDS", 3, 1, 60),
+    countsIntervalMs: seconds("BELONG_COUNTS_POLL_SECONDS", 20, 5, 300),
+  };
 }

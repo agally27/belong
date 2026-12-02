@@ -199,3 +199,11 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
   seen. Those actions no longer refresh; "I've saved them" reloads the page.
 - Tests: `tests/two-step.test.ts` (8, including the RFC test vectors). Total 166 passed, 1 skipped. PostgreSQL suite
   passed. Browser run 471 checks, 0 problems (set up from the setup key, sign out, wrong code refused, sign in with a code).
+
+## 2026-12-02 · Live unread counts
+
+- `services/counts.ts` (`navCounts`, moved out of the member layout); `GET /api/unread`; `components/live-counts.tsx`
+  in the member layout (D-062). `getRealtimeConfig()` gained `countsIntervalMs`.
+- Browser run: Eleanor writes from a second browser while Alex is on the dashboard — Alex's Messages badge goes up
+  without a reload — then in the open conversation. CI starts the server with `BELONG_COUNTS_POLL_SECONDS=5`.
+- Tests 167 passed, 1 skipped. Browser run 472 checks, 0 problems.

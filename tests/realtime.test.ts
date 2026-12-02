@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { inDb, makeMember } from "./helpers";
 import { getRealtimeConfig } from "@/lib/adapters/realtime";
 import { requestIntroduction, respondToIntroduction } from "@/lib/services/introductions";
-import { endConnection, getMessagesSince, listConnections, listConversations, sendMessage } from "@/lib/services/messaging";
+import { endConnection, getMessagesSince, listConnections, listConversations, markRead, sendMessage } from "@/lib/services/messaging";
+import { navCounts } from "@/lib/services/counts";
 import { listMatches, runNetwork } from "@/lib/services/network";
 import { blockUser } from "@/lib/services/safety";
 
@@ -56,11 +57,30 @@ describe("live message updates", () => {
   );
 
   it("poll every few seconds by default, within sensible bounds", () => {
-    expect(getRealtimeConfig()).toEqual({ provider: "poll", intervalMs: 3000 });
+    expect(getRealtimeConfig()).toEqual({ provider: "poll", intervalMs: 3000, countsIntervalMs: 20000 });
     process.env.BELONG_MESSAGE_POLL_SECONDS = "0";
     expect(getRealtimeConfig().intervalMs).toBe(1000);
     process.env.BELONG_MESSAGE_POLL_SECONDS = "nonsense";
     expect(getRealtimeConfig().intervalMs).toBe(3000);
     delete process.env.BELONG_MESSAGE_POLL_SECONDS;
+    process.env.BELONG_COUNTS_POLL_SECONDS = "1";
+    expect(getRealtimeConfig().countsIntervalMs).toBe(5000); // never hammers the server
+    delete process.env.BELONG_COUNTS_POLL_SECONDS;
   });
+
+  it(
+    "keep the navigation counts current, as numbers only",
+    inDb(async () => {
+      const { a, b, conv } = await connected();
+      const before = await navCounts(b);
+      await sendMessage(a, conv, "Are you free on Saturday?");
+      const after = await navCounts(b);
+      expect(after.messages).toBe(before.messages + 1);
+      expect(after.notifications).toBeGreaterThan(before.notifications);
+      expect(Object.values(after).every((v) => typeof v === "number")).toBe(true);
+      await markRead(b, conv);
+      expect((await navCounts(b)).messages).toBe(before.messages);
+      expect((await navCounts(a)).messages).toBe(0); // your own messages never count as unread
+    }),
+  );
 });

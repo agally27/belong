@@ -27,7 +27,8 @@ import {
 } from "lucide-react";
 import { cx } from "./ui";
 
-export type NavCounts = { messages: number; introductions: number; notifications: number; suggestions: number; gatherings: number };
+export type { NavCounts } from "@/lib/services/counts";
+import type { NavCounts } from "@/lib/services/counts";
 export type NavFlags = Record<string, boolean>;
 
 const GROUPS = [

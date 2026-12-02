@@ -426,11 +426,7 @@ try {
     await p.waitForSelector("text=Who's here");
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/alex-circle.png`, fullPage: true });
 
-    // Live messages: Eleanor writes in another browser; it appears in Alex's open conversation without a reload.
-    await p.goto(BASE + "/messages", { waitUntil: "networkidle" });
-    await p.locator('a[href^="/messages/"]:has-text("Eleanor")').first().click();
-    await p.waitForSelector("#message-input");
-    const convUrl = p.url();
+    // Live updates. Eleanor signs in on another browser.
     const ec = await browser.newContext({ viewport: { width: 1280, height: 860 } });
     const ep = await ec.newPage();
     watch(ep, "eleanor");
@@ -439,11 +435,37 @@ try {
     await ep.fill('input[name="password"]', "belong-demo");
     await ep.click("button:has-text('Sign in')");
     await ep.waitForURL("**/dashboard");
-    await ep.goto(convUrl, { waitUntil: "networkidle" });
+    await ep.goto(BASE + "/messages", { waitUntil: "networkidle" });
+    await ep.locator('a[href^="/messages/"]:has-text("Alex")').first().click();
+    await ep.waitForSelector("#message-input");
+    const convUrl = ep.url();
+    const say = async (text) => {
+      await ep.fill("#message-input", text);
+      await ep.keyboard.press("Enter");
+      await ep.waitForSelector(`text=${text}`);
+    };
+
+    // 1. Alex is on the dashboard: the Messages badge goes up without a reload.
+    await p.goto(BASE + "/dashboard", { waitUntil: "networkidle" });
+    const badge = p.locator('aside a[href="/messages"] span[aria-label$=" new"]');
+    const unread = async () => ((await badge.count()) ? Number.parseInt((await badge.getAttribute("aria-label")) ?? "0", 10) : 0);
+    const before = await unread();
+    await say(`Are you around on Saturday? (${Date.now() % 100000})`);
+    await p.waitForFunction(
+      (n) => {
+        const el = document.querySelector('aside a[href="/messages"] span[aria-label$=" new"]');
+        return (el ? Number.parseInt(el.getAttribute("aria-label") ?? "0", 10) : 0) > n;
+      },
+      before,
+      { timeout: 35000 },
+    );
+    ok(true, "the Messages badge updates without reloading");
+
+    // 2. Alex opens the conversation: a new message appears in it without a reload.
+    await p.goto(convUrl, { waitUntil: "networkidle" });
+    await p.waitForSelector("#message-input");
     const live = `See you at ten — Biscuit says hello (${Date.now() % 100000})`;
-    await ep.fill("#message-input", live);
-    await ep.keyboard.press("Enter");
-    await ep.waitForSelector(`text=${live}`);
+    await say(live);
     await p.waitForSelector(`text=${live}`, { timeout: 15000 });
     ok(true, "a new message appears in the open conversation without reloading");
     await ec.close();

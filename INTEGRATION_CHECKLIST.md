@@ -134,6 +134,7 @@ Legend: ✅ ready — just add credentials · 🔧 adapter stub — small implem
 | `BELONG_PAYMENTS_PROVIDER`, `STRIPE_*` | For payments | After the Stripe adapter is written |
 | `PUSH_API_KEY`, `EMBEDDINGS_API_KEY`, `MAPS_API_KEY`, `STORAGE_BUCKET` | No | Reserved for the adapters above |
 | `BELONG_MESSAGE_POLL_SECONDS` | No | How often open conversations check for new messages (default 3) |
+| `BELONG_COUNTS_POLL_SECONDS` | No | How often the menu's unread counts are checked (default 20) |
 | `BELONG_ENCRYPTION_KEY` | Recommended | 64 hex characters; encrypts two-step sign-in secrets |
 | `DATABASE_FILE` | No | SQLite path for local development |
 | `BELONG_INSECURE_COOKIES` | Never in production | Allows session cookies over plain HTTP for local production-mode testing |

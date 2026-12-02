@@ -16,7 +16,7 @@ Fly.io, a container platform or a VM.
 ```
 DATABASE_URL=postgres://…
 # BELONG_DEMO_MODE stays unset: demo mode is off whenever DATABASE_URL is set
-NEXT_PUBLIC_APP_URL=https://your-domain
+APP_URL=https://your-domain
 ANTHROPIC_API_KEY=…            # for the live companion; otherwise the simulation is used
 CRON_SECRET=…                  # long random string
 ```
@@ -77,8 +77,8 @@ present at runtime (it is included in the build's file tracing; if you copy file
   permissions policy that disables camera, microphone and geolocation). A strict, nonce-based Content-Security-Policy is
   set in `src/proxy.ts`. When you connect a third-party service (Stripe Checkout, analytics, error monitoring),
   add its hosts to that policy or the browser will block it.
-- **Rate limiting.** Sign-in attempts are throttled in memory per server instance. Behind multiple instances, add
-  shared rate limiting at the edge or with a shared store.
+- **Rate limiting.** Failed sign-ins (password and two-step codes) are throttled in the database, per address and
+  per network, so the limit holds across instances. Other endpoints have no rate limiting yet; add it at the edge if needed.
 - **Scaling the network.** `runNetwork` compares member pairs in-process. That is fine for a launch-sized community;
   see "Known limitations" in `PROJECT_STATUS.md` for the scaling path.
 - **Demo mode.** Check `/api/health` reports `"demoMode":false` (the default with a real database). In demo mode the sign-in page offers one-click access to a
@@ -88,9 +88,9 @@ present at runtime (it is included in the build's file tracing; if you copy file
 
 - [ ] `npm run check` passes on the commit being deployed
 - [ ] Demo mode off; no `@belong.example` accounts in the production database
-- [ ] HTTPS only; `NEXT_PUBLIC_APP_URL` correct
+- [ ] HTTPS only; `APP_URL` correct
 - [ ] Database backups enabled
-- [ ] Email verification and password reset implemented (requires an email provider)
+- [ ] Email provider connected, so verification and password-reset emails are actually delivered
 - [ ] Legal pages reviewed; ICO registration and DPIA complete
 - [ ] Independent security review
 - [ ] Moderation cover arranged

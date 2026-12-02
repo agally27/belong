@@ -1,3 +1,4 @@
+import { env } from "../config";
 import { getDb, json, now, pageOf, pageParams, type Paged } from "../db";
 import { DEFAULT_WEIGHTS, type MatchWeights } from "../matching/engine";
 import { AppError, audit, forbidden, notFound, notify } from "./core";
@@ -11,8 +12,10 @@ import { signalTopicLabel } from "./signals";
  */
 export async function assertAdmin(actorId: string) {
   const db = await getDb();
-  const row = await db.get<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = ?", [actorId]);
+  const row = await db.get<{ role: string; status: string; totp_enabled_at: string | null }>("SELECT role, status, totp_enabled_at FROM users WHERE id = ?", [actorId]);
   if (!row || row.role !== "admin" || row.status !== "active") throw forbidden("Administrator access is required.");
+  // Outside demo mode, administrators must use two-step sign-in (D-061).
+  if (!row.totp_enabled_at && !env.demoMode()) throw forbidden("Switch on two-step sign-in to use the admin console.");
 }
 
 const count = async (sql: string, params: (string | number)[] = []) => {

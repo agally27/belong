@@ -1,6 +1,6 @@
 # NEXT SESSION — handover
 
-_Last updated: 2026-11-29._
+_Last updated: 2026-12-02._
 
 ## 1. Current project state
 
@@ -52,9 +52,10 @@ If the owner has given no other instruction, work down this list, one commit eac
 Every idea discussed with the owner is now built. With no other instruction, the next task is:
 
 8. ~~Sign-in throttling across server instances~~ — done 2026-11-29 (D-060).
-9. **Next: two-factor authentication (TOTP) for administrators**, optional for members. Authenticator-app codes
-   (RFC 6238, implemented with `node:crypto`, no new service), recovery codes stored hashed, required for admin
-   sign-in once enabled, and covered by tests. Keep the demo admin's one-click sign-in working in demo mode only.
+9. ~~Two-step sign-in~~ — done 2026-12-02 (D-061). Required for admins outside demo mode.
+10. **Next: live unread counts** — the Messages badge in the navigation and the conversation list should update
+    without a reload, reusing the polling approach in `adapters/realtime.ts` (a small `GET /api/unread` returning counts
+    only). Then: typing indicators are deliberately out of scope unless the owner asks.
 
 Or ask the owner which integration (Supabase, Claude key, email, Stripe) to connect first — see `INTEGRATION_CHECKLIST.md`.
 

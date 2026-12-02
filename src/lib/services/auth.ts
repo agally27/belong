@@ -15,6 +15,8 @@ export interface User {
   isDemo: boolean;
   onboardedAt: string | null;
   emailVerifiedAt: string | null;
+  /** Two-step sign-in (authenticator app) is switched on. */
+  twoStepEnabled: boolean;
   createdAt: string;
 }
 
@@ -27,6 +29,7 @@ type UserRow = {
   is_demo: number;
   onboarded_at: string | null;
   email_verified_at?: string | null;
+  totp_enabled_at?: string | null;
   created_at: string;
 };
 
@@ -38,6 +41,7 @@ export const toUser = (r: UserRow): User => ({
   isDemo: Boolean(r.is_demo),
   onboardedAt: r.onboarded_at,
   emailVerifiedAt: r.email_verified_at ?? null,
+  twoStepEnabled: Boolean(r.totp_enabled_at),
   createdAt: r.created_at,
 });
 
@@ -152,7 +156,7 @@ export async function register(input: z.input<typeof registerSchema>): Promise<{
  * Only hashes are stored; rows are pruned after a day (pruneLoginAttempts).
  */
 export const LOGIN_LIMITS = { perEmail: 8, perNetwork: 40, windowMinutes: 10 };
-const attemptKey = (kind: "email" | "net", value: string) => createHash("sha256").update(`belong-login:${kind}:${value}`).digest("hex");
+export const attemptKey = (kind: "email" | "net" | "two-step", value: string) => createHash("sha256").update(`belong-login:${kind}:${value}`).digest("hex");
 
 /** IPv4 as-is; IPv6 by its /64, since one household or device may rotate through many addresses. */
 export function networkOf(ip: string | null | undefined): string | null {
@@ -165,32 +169,65 @@ export function networkOf(ip: string | null | undefined): string | null {
 // Compared against when the email is unknown, so a wrong email takes as long as a wrong password.
 let dummyHash: Promise<string> | null = null;
 
-export async function login(emailRaw: string, password: string, opts: { ip?: string | null } = {}): Promise<{ user: User; token: string }> {
+/** Signed in, or — with two-step sign-in on — a challenge to finish with completeTwoStep(). */
+export type LoginResult = { user: User; token: string; challenge?: undefined } | { user: User; challenge: string; token?: undefined };
+
+export async function login(emailRaw: string, password: string, opts: { ip?: string | null } = {}): Promise<LoginResult> {
   const email = String(emailRaw ?? "").trim().toLowerCase();
   const fail = new AppError("That email and password don't match. Please try again.", "forbidden");
   const db = await getDb();
-  const since = new Date(Date.now() - LOGIN_LIMITS.windowMinutes * 60_000).toISOString();
   const keys: [string, number][] = [[attemptKey("email", email), LOGIN_LIMITS.perEmail]];
   const net = networkOf(opts.ip);
   if (net) keys.push([attemptKey("net", net), LOGIN_LIMITS.perNetwork]);
-  for (const [key, limit] of keys) {
-    const n = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM login_attempts WHERE key_hash = ? AND created_at > ?", [key, since]);
-    if (Number(n?.n ?? 0) >= limit) throw new AppError("Too many attempts. Please wait a few minutes and try again.", "limit");
-  }
+  await assertNotThrottled(keys);
   const row = await db.get<UserRow>("SELECT * FROM users WHERE email = ?", [email]);
   let ok = false;
   if (row) ok = await verifyPassword(password, row.password_hash);
   else await verifyPassword(password, await (dummyHash ??= hashPassword("belong-not-a-real-password")));
   if (!row || !ok) {
-    const ts = now();
-    for (const [key] of keys) await db.run("INSERT INTO login_attempts (id, key_hash, created_at) VALUES (?, ?, ?)", [uid(), key, ts]);
+    await recordFailedAttempt(keys.map(([k]) => k));
     throw fail;
   }
   if (row.status !== "active") throw new AppError("This account is currently suspended. Contact support for help.", "forbidden");
   await db.run("DELETE FROM login_attempts WHERE key_hash = ?", [keys[0][0]]);
+  if (row.totp_enabled_at) {
+    // Password was right; the session is only created once the authenticator code is checked too.
+    return { user: toUser(row), challenge: await createTwoStepChallenge(row.id) };
+  }
   await db.run("UPDATE users SET last_active_at = ? WHERE id = ?", [now(), row.id]);
   await audit(row.id, "user.login", "user", row.id);
   return { user: toUser(row), token: await createSession(row.id) };
+}
+
+/** Fails with a friendly error when any key has reached its limit in the last few minutes. */
+export async function assertNotThrottled(keys: [string, number][]) {
+  const db = await getDb();
+  const since = new Date(Date.now() - LOGIN_LIMITS.windowMinutes * 60_000).toISOString();
+  for (const [key, limit] of keys) {
+    const n = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM login_attempts WHERE key_hash = ? AND created_at > ?", [key, since]);
+    if (Number(n?.n ?? 0) >= limit) throw new AppError("Too many attempts. Please wait a few minutes and try again.", "limit");
+  }
+}
+
+export async function recordFailedAttempt(keys: string[]) {
+  const db = await getDb();
+  const ts = now();
+  for (const key of keys) await db.run("INSERT INTO login_attempts (id, key_hash, created_at) VALUES (?, ?, ?)", [uid(), key, ts]);
+}
+
+/** Minutes a "now enter your code" step stays open after the password was accepted. */
+export const TWO_STEP_CHALLENGE_MINUTES = 10;
+
+async function createTwoStepChallenge(userId: string): Promise<string> {
+  const db = await getDb();
+  const token = randomBytes(32).toString("base64url");
+  await db.run("INSERT INTO auth_tokens (id, user_id, purpose, expires_at, used_at, created_at) VALUES (?, ?, 'two_step', ?, NULL, ?)", [
+    createHash("sha256").update(token).digest("hex"),
+    userId,
+    new Date(Date.now() + TWO_STEP_CHALLENGE_MINUTES * 60_000).toISOString(),
+    now(),
+  ]);
+  return token;
 }
 
 /** Run by the scheduled network run. */

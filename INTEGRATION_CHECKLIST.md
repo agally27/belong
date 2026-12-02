@@ -10,6 +10,10 @@ Legend: ✅ ready — just add credentials · 🔧 adapter stub — small implem
 - [ ] Make sure demo mode is off in production. It is **off by default** on Vercel production and whenever `DATABASE_URL`
   is set; only an explicit `BELONG_DEMO_MODE=true` turns it on. Check `/api/health` shows `"demoMode":false`.
 - [ ] Register your own account, then promote it: `npm run db:make-admin -- you@example.com` (run with the production `DATABASE_URL`).
+  Outside demo mode, administrators must switch on two-step sign-in (an authenticator app) before the admin console opens —
+  you'll be taken to the setup page after signing in. Keep the recovery codes somewhere safe.
+- [ ] Set `BELONG_ENCRYPTION_KEY` (64 hex characters, e.g. `openssl rand -hex 32`) so two-step secrets are encrypted with a
+  key kept outside the database. Set it before anyone turns two-step on; changing it later makes existing setups unreadable.
 - [ ] Decide the default branch. Development was pushed to `claude/kind-hamilton-jclph4`; merge or rename it to `main` in GitHub.
 - [ ] Confirm the GitHub repository is private (Settings → General → Danger zone). This was not verifiable from the development environment.
 
@@ -130,5 +134,6 @@ Legend: ✅ ready — just add credentials · 🔧 adapter stub — small implem
 | `BELONG_PAYMENTS_PROVIDER`, `STRIPE_*` | For payments | After the Stripe adapter is written |
 | `PUSH_API_KEY`, `EMBEDDINGS_API_KEY`, `MAPS_API_KEY`, `STORAGE_BUCKET` | No | Reserved for the adapters above |
 | `BELONG_MESSAGE_POLL_SECONDS` | No | How often open conversations check for new messages (default 3) |
+| `BELONG_ENCRYPTION_KEY` | Recommended | 64 hex characters; encrypts two-step sign-in secrets |
 | `DATABASE_FILE` | No | SQLite path for local development |
 | `BELONG_INSECURE_COOKIES` | Never in production | Allows session cookies over plain HTTP for local production-mode testing |

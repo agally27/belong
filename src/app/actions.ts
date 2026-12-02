@@ -7,7 +7,9 @@ import { headers } from "next/headers";
 import { ZodError } from "zod";
 import type { ActionState } from "@/components/forms";
 import { CONSENTS, PERSONALITY, type ConsentKey, type PersonalityKey } from "@/lib/config";
-import { clearSessionCookie, requireAdmin, requireUser, sessionToken, setSessionCookie } from "@/lib/session";
+import { clearSessionCookie, clearTwoStepCookie, requireAdmin, requireUser, sessionToken, setSessionCookie, setTwoStepCookie, twoStepChallenge } from "@/lib/session";
+import * as twoStep from "@/lib/services/two-step";
+import { adminNeedsTwoStep } from "@/lib/services/two-step";
 import * as account from "@/lib/services/account";
 import * as admin from "@/lib/services/admin";
 import * as auth from "@/lib/services/auth";
@@ -93,13 +95,77 @@ export async function loginAction(_: ActionState, f: FormData): Promise<ActionSt
   let home = "/dashboard";
   try {
     const h = await headers();
-    const { token, user } = await auth.login(str(f, "email"), String(f.get("password") ?? ""), { ip: h.get("x-forwarded-for") ?? h.get("x-real-ip") });
-    await setSessionCookie(token);
-    home = user.role === "admin" && !user.onboardedAt ? "/admin" : user.onboardedAt ? "/dashboard" : "/onboarding";
+    const result = await auth.login(str(f, "email"), String(f.get("password") ?? ""), { ip: h.get("x-forwarded-for") ?? h.get("x-real-ip") });
+    if (result.challenge !== undefined) {
+      await setTwoStepCookie(result.challenge);
+      home = "/login/two-step";
+    } else {
+      await setSessionCookie(result.token);
+      home = homeAfterSignIn(result.user);
+    }
   } catch (e) {
     return fail(e);
   }
   redirect(home);
+}
+
+const homeAfterSignIn = (user: auth.User) =>
+  adminNeedsTwoStep(user) ? "/account/security?required=admin" : user.role === "admin" && !user.onboardedAt ? "/admin" : user.onboardedAt ? "/dashboard" : "/onboarding";
+
+/** Second sign-in step: the authenticator (or recovery) code. */
+export async function completeTwoStepAction(_: ActionState, f: FormData): Promise<ActionState> {
+  let home = "/dashboard";
+  try {
+    const { token, user, usedRecoveryCode } = await twoStep.completeTwoStep((await twoStepChallenge()) ?? "", str(f, "code"));
+    await clearTwoStepCookie();
+    await setSessionCookie(token);
+    home = usedRecoveryCode ? "/account/security?recovery=used" : homeAfterSignIn(user);
+  } catch (e) {
+    return fail(e);
+  }
+  redirect(home);
+}
+
+/* ------------------------------ two-step sign-in ----------------------------- */
+
+/** Form state that can carry recovery codes back to the page, to be shown once. */
+export type CodesState = ActionState & { codes?: string[] };
+
+export async function startTwoStepSetupAction(): Promise<ActionState> {
+  const user = await requireUser();
+  return run(async () => {
+    await twoStep.startTwoStepSetup(user.id);
+  });
+}
+
+export async function confirmTwoStepSetupAction(_: CodesState, f: FormData): Promise<CodesState> {
+  const user = await requireUser();
+  try {
+    const codes = await twoStep.confirmTwoStepSetup(user.id, str(f, "code"));
+    // No page refresh here: it would replace this form before the codes are seen. "I've saved them" reloads the page.
+    return { ok: true, codes };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function regenerateRecoveryCodesAction(_: CodesState, f: FormData): Promise<CodesState> {
+  const user = await requireUser();
+  try {
+    const codes = await twoStep.regenerateRecoveryCodes(user.id, str(f, "code"));
+    // No page refresh here: it would replace this form before the codes are seen. "I've saved them" reloads the page.
+    return { ok: true, codes };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function disableTwoStepAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  return run(async () => {
+    await twoStep.disableTwoStep(user.id, String(f.get("password") ?? ""), str(f, "code"));
+    return "Two-step sign-in is off.";
+  });
 }
 
 export async function requestPasswordResetAction(_: ActionState, f: FormData): Promise<ActionState> {

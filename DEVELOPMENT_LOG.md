@@ -189,3 +189,13 @@ PostgreSQL journey passes with all three migrations; browser run 421 checks, 0 p
 - CI run for this change failed in `tests/postgres.test.ts`: the concurrent-migration check assumed one instance
   applies every file, but the lock is per file, so instances may share the work (correct behaviour). The test now
   checks the real guarantee — each migration applied exactly once in total — and reads the list from `db/migrations`.
+
+## 2026-12-02 · Two-step sign-in
+
+- Migration `0009_two_step.sql`; `services/totp.ts` (RFC 6238/4226), `services/two-step.ts`; `login()` returns a challenge
+  when two-step is on; `/login/two-step`; `/account/security` (QR code, setup key, recovery codes, switch off);
+  linked from Settings and the admin sidebar (D-061).
+- Found by the browser run: issuing recovery codes refreshed the page and swapped the form out before the codes were
+  seen. Those actions no longer refresh; "I've saved them" reloads the page.
+- Tests: `tests/two-step.test.ts` (8, including the RFC test vectors). Total 166 passed, 1 skipped. PostgreSQL suite
+  passed. Browser run 471 checks, 0 problems (set up from the setup key, sign out, wrong code refused, sign in with a code).

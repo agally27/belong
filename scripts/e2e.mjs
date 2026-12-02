@@ -13,6 +13,25 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+
+/** RFC 6238 code for the current 30-second step (+ offset), from a base32 setup key — what an authenticator app shows. */
+function totp(base32, offset = 0) {
+  const { createHmac } = require("node:crypto");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, value = 0;
+  const bytes = [];
+  for (const ch of base32.toUpperCase()) {
+    value = (value << 5) | alphabet.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + offset));
+  const mac = createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
+  const o = mac[mac.length - 1] & 15;
+  const bin = ((mac[o] & 127) << 24) | (mac[o + 1] << 16) | (mac[o + 2] << 8) | mac[o + 3];
+  return String(bin % 1e6).padStart(6, "0");
+}
 let chromium;
 try {
   ({ chromium } = require("playwright"));
@@ -335,6 +354,33 @@ try {
   await page.fill('input[name="password"]', "a-newer-test-password");
   await page.click("form button[type=submit]:has-text('Sign in')");
   await page.waitForURL("**/dashboard");
+
+  // Two-step sign-in: set up with the setup key, save recovery codes, then sign in with a code.
+  await visit(page, "/account/security", "journey");
+  await page.click("button:has-text('Set up two-step sign-in')");
+  await page.waitForSelector("[data-testid=setup-key]");
+  ok((await page.locator("svg").count()) > 0, "a QR code is shown for the authenticator app");
+  const setupKey = (await page.locator("[data-testid=setup-key]").innerText()).replace(/\s/g, "");
+  await page.fill('input[name="code"]', totp(setupKey, 0));
+  await page.click("button:has-text('Switch on')");
+  await page.waitForSelector("text=Save these recovery codes now");
+  ok((await page.locator('ol[aria-label="Recovery codes"] li').count()) === 10, "ten recovery codes are shown once");
+  await page.click("text=I've saved them");
+  await page.waitForSelector("text=Your account is protected");
+  await ctx.clearCookies();
+  await page.goto(BASE + "/login");
+  await page.fill('input[name="email"]', email);
+  await page.fill('input[name="password"]', "a-newer-test-password");
+  await page.click("form button[type=submit]:has-text('Sign in')");
+  await page.waitForURL("**/login/two-step");
+  ok((await ctx.cookies()).every((c) => c.name !== "belong_session"), "no session until the code is entered");
+  await page.fill('input[name="code"]', "000000");
+  await page.click("button:has-text('Sign in')");
+  await page.waitForSelector("text=That code didn't match");
+  await page.fill('input[name="code"]', totp(setupKey, 1));
+  await page.click("button:has-text('Sign in')");
+  await page.waitForURL("**/dashboard");
+  ok(true, "two-step sign-in works end to end");
 
   // Data export and account deletion
   await page.setViewportSize({ width: 1280, height: 860 });

@@ -25,6 +25,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               Member view
             </Link>
           )}
+          <Link href="/account/security" className="rounded-xl px-3 py-2 text-ink-700 hover:bg-cream">
+            Two-step sign-in
+          </Link>
           <form action={logoutAction}>
             <button type="submit" className="rounded-xl px-3 py-2 text-ink-700 hover:bg-cream">
               Sign out
